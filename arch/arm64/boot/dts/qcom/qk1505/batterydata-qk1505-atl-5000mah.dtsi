@@ -1,0 +1,52 @@
+/*
+ * 360 N4S (QK1505) ATL NVT QK-394 5000 mAh battery profile (30 kOhm)
+ * Extracted verbatim from stock dtb_48.dts
+ */
+
+qcom,Batterydata_CM298ATL_5000mAh {
+	qcom,max-voltage-uv = <4400000>;
+	qcom,nom-batt-capacity-mah = <5000>;
+	qcom,batt-id-kohm = <30>;
+	qcom,battery-beta = <3435>;
+	qcom,battery-type = "ATL_NVT_QK-394";
+	qcom,chg-rslow-comp-c1 = <2803112>;
+	qcom,chg-rslow-comp-c2 = <3304418>;
+	qcom,chg-rs-to-rslow = <649448>;
+	qcom,chg-rslow-comp-thr = <0x99>;
+	qcom,checksum = <0x169e>;
+	qcom,gui-version = "PMI8950GUI - 2.0.0.16";
+	qcom,fg-profile-data = [
+		de 83 b0 7c
+		e6 80 ce 76
+		66 83 6a 74
+		7d 89 9c 94
+		3a 82 b3 99
+		c6 bc 62 c9
+		55 10 27 83
+		b4 6a 1e 68
+		36 60 3b 83
+		ef 78 b8 85
+		62 81 64 82
+		df 98 0c bc
+		90 c8 77 13
+		8f 13 e8 59
+		14 70 29 fc
+		98 3c aa 3c
+		fd 1e 00 00
+		b2 45 bc 39
+		3f 39 00 00
+		00 00 00 00
+		00 00 00 00
+		66 69 32 68
+		af 71 ad 83
+		63 6d d3 61
+		7b 63 3f 7b
+		01 67 eb 59
+		11 6f 61 98
+		1d 14 61 1e
+		5e a0 71 0c
+		28 00 ff 36
+		f0 11 30 03
+		00 00 00 0c
+	];
+};

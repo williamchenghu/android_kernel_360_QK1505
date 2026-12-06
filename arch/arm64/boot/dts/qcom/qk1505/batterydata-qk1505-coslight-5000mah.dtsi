@@ -1,0 +1,52 @@
+/*
+ * 360 N4S (QK1505) Coslight JIADE QK-394 5000 mAh battery profile (100 kOhm)
+ * Extracted verbatim from stock dtb_48.dts
+ */
+
+qcom,Batterydata_CM298Jiade_5000mAh {
+	qcom,max-voltage-uv = <4400000>;
+	qcom,nom-batt-capacity-mah = <5000>;
+	qcom,batt-id-kohm = <100>;
+	qcom,battery-beta = <3435>;
+	qcom,battery-type = "Coslight_JIADE_QK-394";
+	qcom,chg-rslow-comp-c1 = <3536784>;
+	qcom,chg-rslow-comp-c2 = <5271144>;
+	qcom,chg-rs-to-rslow = <772393>;
+	qcom,chg-rslow-comp-thr = <0xa9>;
+	qcom,checksum = <0xe9d8>;
+	qcom,gui-version = "PMI8950GUI - 2.0.0.16";
+	qcom,fg-profile-data = [
+		e0 83 bf 7c
+		eb 80 d0 76
+		5c 83 3d 6c
+		2b 88 57 8f
+		63 82 1d 98
+		cc b5 7d c1
+		52 14 19 88
+		52 7f c6 82
+		1f 7d 49 83
+		77 72 35 77
+		ab 41 74 82
+		3b 98 17 b6
+		9a c1 5f 0d
+		c9 13 44 5a
+		14 70 29 fc
+		fc 36 f8 45
+		02 42 00 00
+		a4 46 0d 38
+		27 38 00 00
+		00 00 00 00
+		00 00 00 00
+		14 6b d9 68
+		6d 60 48 8a
+		7a 7c 69 72
+		49 64 dd 7b
+		25 75 db 6a
+		2d 5d bd a1
+		2a fe 59 f8
+		57 a0 71 0c
+		28 00 ff 36
+		f0 11 30 03
+		00 00 00 0c
+	];
+};

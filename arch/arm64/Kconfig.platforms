@@ -385,4 +385,11 @@ endchoice
 
 endif
 
+config MACH_360_QK1505
+	bool "360 N4S Snapdragon (QK1505)"
+	select ARCH_QCOM
+	select ARCH_MSM8953
+	help
+	  Support for 360 N4S Snapdragon (QK1505) board.
+
 endmenu

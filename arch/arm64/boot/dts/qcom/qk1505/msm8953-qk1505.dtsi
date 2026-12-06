@@ -1,0 +1,7 @@
+/*
+ * 360 N4S Snapdragon (QK1505) board includes
+ */
+
+#include "msm8953-audio-qk1505.dtsi"
+#include "msm8953-general-qk1505.dtsi"
+#include "msm8953-display-qk1505.dtsi"

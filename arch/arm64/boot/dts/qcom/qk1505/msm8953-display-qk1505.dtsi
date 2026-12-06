@@ -1,0 +1,60 @@
+/*
+ * 360 N4S Snapdragon (QK1505) MDSS DSI & PM8953 MPP4 PWM backlight bindings
+ */
+
+#include "dsi-panel-ft8716-1080p-video.dtsi"
+
+&mdss_mdp {
+	/delete-node/ qcom,mdss_dsi_sim_video;
+	/delete-node/ qcom,mdss_dsi_dual_sim_video;
+	/delete-node/ qcom,mdss_dsi_sim_cmd;
+	/delete-node/ qcom,mdss_dsi_dual_sim_cmd;
+	/delete-node/ qcom,mdss_dsi_truly_1080p_video;
+	/delete-node/ qcom,mdss_dsi_truly_1080p_cmd;
+	/delete-node/ qcom,mdss_dsi_adv7533_1080p;
+	/delete-node/ qcom,mdss_dsi_adv7533_720p;
+	/delete-node/ qcom,mdss_dsi_r69006_1080p_video;
+	/delete-node/ qcom,mdss_dsi_r69006_1080p_cmd;
+	/delete-node/ qcom,mdss_dsi_truly_wuxga_video;
+	/delete-node/ qcom,mdss_dsi_lt8912_1080p_video;
+	/delete-node/ qcom,mdss_dsi_lt8912_480p_video;
+	/delete-node/ qcom,mdss_dsi_hx8399c_truly_video;
+	/delete-node/ qcom,mdss_dsi_boyi_hx83100a_800p_video;
+	/delete-node/ qcom,mdss_dsi_boent51021_1200p_video;
+	/delete-node/ qcom,mdss_dsi_hx8394d_kingdisplay_vid;
+	/delete-node/ qcom,mdss_dsi_inxnt51021_1200p_video;
+};
+
+&mdss_dsi0 {
+	vddio-supply = <&pm8953_l6>;
+	lab-supply = <&lab_regulator>;
+	ibb-supply = <&ibb_regulator>;
+	qcom,dsi-pref-prim-pan = <&dsi_ft8716_1080p_vid>;
+	qcom,platform-te-gpio = <&tlmm 24 0>;
+	qcom,platform-reset-gpio = <&tlmm 61 0>;
+};
+
+&pm8953_pwm {
+	status = "okay";
+};
+
+&pm8953_vadc {
+	/* MPP4 drives FT8716 PWM backlight on QK1505, not case_therm analog input */
+	pinctrl-0 = <&pa_therm1_default>;
+	/delete-node/ chan@13;
+};
+
+&pm8953_mpps {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pm_mpp4_wled_pwm_ctrl_default>;
+	pm_mpp4_wled_pwm_ctrl_default: pm8953_mpp4 {
+		pins = "mpp4";
+		function = "digital";
+		output-high;
+		drive-strength = <2>;
+		power-source = <0>;
+		qcom,dtest = <1>; /* DTEST1 / LPG PWM */
+		bias-disable = <0>;
+		status = "okay";
+	};
+};

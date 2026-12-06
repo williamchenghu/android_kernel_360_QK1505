@@ -1,0 +1,121 @@
+/*
+ * 360 N4S Snapdragon (QK1505) general board bindings:
+ *  - FocalTech FT8716 touch on i2c@78b7000 (0x38, reset tlmm 64, irq tlmm 65)
+ *  - Physical capacitive keys & tlmm 16 keypad-backlight disabled for bring-up
+ *  - PMI8950 qpnp-smbcharger & qpnp-fg with dual 5000 mAh QK-394 profiles
+ *  - System-as-root /system/vendor (no /cust vendor early-mount)
+ */
+
+/ {
+	qrd_batterydata: qcom,battery-data {
+		qcom,batt-id-range-pct = <15>;
+
+		#include "batterydata-qk1505-coslight-5000mah.dtsi"
+		#include "batterydata-qk1505-atl-5000mah.dtsi"
+	};
+};
+
+&firmware {
+	android {
+		/delete-node/ vbmeta;
+
+		fstab {
+			/delete-node/ vendor;
+
+			system {
+				compatible = "android,system";
+				dev = "/dev/block/platform/soc/7824900.sdhci/by-name/system";
+				type = "ext4";
+				mnt_flags = "ro,barrier=1,discard";
+				fsmgr_flags = "wait";
+				status = "okay";
+			};
+		};
+	};
+};
+
+&i2c_3 { /* BLSP1 QUP3 (i2c@78b7000) */
+	status = "okay";
+	/delete-node/ synaptics@4b;
+
+	focaltech@38 {
+		compatible = "focaltech,fts";
+		reg = <0x38>;
+		interrupt-parent = <&tlmm>;
+		interrupts = <65 0x2>;
+		vdd-supply = <&pm8953_l10>;
+		vcc-i2c-supply = <&pm8953_l6>;
+		vcc_i2c-supply = <&pm8953_l6>;
+		vdd_ana-supply = <&vdd_vreg>;
+		pinctrl-names = "pmx_ts_active", "pmx_ts_suspend", "pmx_ts_release";
+		pinctrl-0 = <&ts_int_active &ts_reset_active>;
+		pinctrl-1 = <&ts_int_suspend &ts_reset_suspend>;
+		pinctrl-2 = <&ts_release>;
+		focaltech,name = "fts_ts";
+		focaltech,reset-gpio = <&tlmm 64 0>;
+		focaltech,irq-gpio = <&tlmm 65 0x2008>;
+		focaltech,display-coords = <0 0 1080 1920>;
+		focaltech,max-touch-number = <10>;
+		/* Physical capacitive keys intentionally omitted (disabled) for bring-up */
+	};
+};
+
+/* Disable QRD reference NFC node that conflicts with tlmm 16 */
+&i2c_5 {
+	status = "disabled";
+};
+
+&spmi_bus {
+	qcom,pm8953@0 {
+		/delete-node/ qcom,pm8953_typec@bf00;
+	};
+
+	qcom,pmi8950@2 {
+		qpnp_smbcharger: qcom,qpnp-smbcharger {
+			status = "okay";
+			qcom,iterm-ma = <100>;
+			qcom,float-voltage-mv = <4400>;
+			qcom,resume-delta-mv = <200>;
+			qcom,chg-inhibit-fg;
+			qcom,rparasitic-uohm = <100000>;
+			qcom,thermal-mitigation = <3000 2500 2000 1500 1000 500 0>;
+			qcom,fastchg-current-comp = <1200>;
+			qcom,fastchg-current-ma = <2900>;
+			qcom,float-voltage-comp = <0>;
+			qcom,force-aicl-rerun;
+			qcom,aicl-rerun-period-s = <180>;
+			qcom,autoadjust-vfloat;
+			qcom,charge-unknown-battery;
+			qcom,chg-led-sw-controls;
+			qcom,usbid-switch = <&tlmm 59 0>;
+			qcom,battery-data = <&qrd_batterydata>;
+			/delete-property/ qcom,external-typec;
+			/delete-property/ qcom,typec-psy-name;
+		};
+
+		qcom_fg: qcom,fg {
+			status = "okay";
+			qcom,resume-soc = <98>;
+			qcom,fg-iterm-ma = <250>;
+			qcom,fg-chg-iterm-ma = <200>;
+			qcom,fg-cutoff-voltage-mv = <3450>;
+			qcom,cycle-counter-en;
+			qcom,capacity-learning-on;
+			qcom,capacity-learning-feedback;
+			qcom,fg-cc-cv-threshold-mv = <4390>;
+			qcom,ext-sense-type;
+			qcom,thermal-coefficients = [c5 86 be 50 d1 37];
+			qcom,battery-data = <&qrd_batterydata>;
+			qcom,cold-bat-decidegc = <10>;
+			qcom,cool-bat-decidegc = <90>;
+			qcom,warm-bat-decidegc = <430>;
+			qcom,hot-bat-decidegc = <480>;
+			qcom,bad-battery-detection-enable;
+			qcom,hold-soc-while-full;
+			qcom,fg-therm-delay-us = <3000>;
+			qcom,cold-hot-jeita-hysteresis = <20 20>;
+			qcom,fg-vbat-estimate-diff-mv = <200>;
+			qcom,fg-delta-soc = <1>;
+		};
+	};
+};
