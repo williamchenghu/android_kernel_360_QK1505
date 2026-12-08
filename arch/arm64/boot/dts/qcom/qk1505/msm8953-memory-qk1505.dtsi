@@ -1,0 +1,20 @@
+/*
+ * 360 N4S Snapdragon (QK1505) reserved-memory map matching stock dtb_48.dts:
+ *  - other_ext_mem: 0x83300000..0x86b00000 (56 MiB, no-map) to protect
+ *    TZ/QSEE/XPU firmware regions from Linux buddy/tmpfs allocations
+ *  - param_mem@8f400000: 2 MiB fixed reservation (reserved before dynamic
+ *    venus_region/gpu_region CMA allocations in 0x80000000..0x90000000)
+ */
+
+&other_ext_mem {
+	reg = <0x0 0x83300000 0x0 0x3800000>;
+};
+
+/ {
+	reserved-memory {
+		param_mem: param_mem@8f400000 {
+			reg = <0x0 0x8f400000 0x0 0x200000>;
+			label = "param_mem";
+		};
+	};
+};
