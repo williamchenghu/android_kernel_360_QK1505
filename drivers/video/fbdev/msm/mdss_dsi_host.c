@@ -12,6 +12,8 @@
  */
 
 #include <linux/module.h>
+#include <linux/init.h>
+#include <linux/string.h>
 #include <linux/interrupt.h>
 #include <linux/spinlock.h>
 #include <linux/delay.h>
@@ -2766,8 +2768,16 @@ int mdss_dsi_cmdlist_commit(struct mdss_dsi_ctrl_pdata *ctrl, int from_mdp)
 	 * if secure display session is enabled
 	 * and DSI controller version is above 1.3.0,
 	 * then send DSI commands using TPG FIFO.
+	 *
+	 * QK1505 lk2nd boot: the 360 TrustZone (Android 6 era) rejects
+	 * SCM_SVC_SMMU_PROGRAM/SMMU_CHANGE_PAGETABLE_FORMAT for the MDP
+	 * unsec context bank, so the SMMU falls back to AARCH32 and its
+	 * TLBSYNC wedges - every DSI command DMA tx then fails. Route DSI
+	 * commands through the TPG FIFO instead, which writes the packet
+	 * directly into the DSI controller and needs no DMA mapping.
 	 */
-	if (mdss_get_sd_client_cnt() && req) {
+	if ((mdss_get_sd_client_cnt() ||
+		strstr(saved_command_line, " lk2nd")) && req) {
 		if (ctrl->shared_data->hw_rev >= MDSS_DSI_HW_REV_103) {
 			req->flags |= CMD_REQ_DMA_TPG;
 		} else {

@@ -12,6 +12,9 @@
  */
 
 #include <linux/module.h>
+#include <linux/init.h>
+#include <linux/string.h>
+extern char *saved_command_line;
 #include <linux/interrupt.h>
 #include <linux/spinlock.h>
 #include <linux/delay.h>
@@ -1737,6 +1740,25 @@ static int mdss_dsi_unblank(struct mdss_panel_data *pdata)
 	}
 
 	if (!(ctrl_pdata->ctrl_state & CTRL_STATE_PANEL_INIT)) {
+		/*
+		 * QK1505 lk2nd boot: the bootloader hands over a live DSI
+		 * controller whose command engine is still marked busy, so
+		 * every panel init command fails to transmit. Reset the DSI
+		 * core and re-initialise it once before the first panel init.
+		 */
+		static bool lk2nd_dsi_clean_reset[DSI_CTRL_MAX + 1];
+		if (strstr(saved_command_line, " lk2nd") &&
+				!pdata->panel_info.cont_splash_enabled &&
+				!lk2nd_dsi_clean_reset[ctrl_pdata->ndx]) {
+			pr_info("DIAG lk2nd: clean DSI reset ctrl%d\n",
+				ctrl_pdata->ndx);
+			mdss_dsi_sw_reset(ctrl_pdata, false);
+			mdss_dsi_ctrl_setup(ctrl_pdata);
+			mdss_dsi_controller_cfg(true, pdata);
+			pr_info("DIAG lk2nd: clean DSI reset done\n");
+			lk2nd_dsi_clean_reset[ctrl_pdata->ndx] = true;
+		}
+
 		if (!pdata->panel_info.dynamic_switch_pending) {
 			ATRACE_BEGIN("dsi_panel_on");
 			ret = ctrl_pdata->on(pdata);
@@ -2783,6 +2805,22 @@ static int mdss_dsi_event_handler(struct mdss_panel_data *pdata,
 		rc = mdss_dsi_off(pdata, power_state);
 		break;
 	case MDSS_EVENT_CONT_SPLASH_FINISH:
+		/*
+		 * QK1505 lk2nd boot: the DSI command DMA cannot fetch
+		 * freshly allocated buffers (the bootloader-era SMMU
+		 * mapping only covers its own splash memory), so any
+		 * panel off/on command round-trip here wedges the cmd
+		 * engine and leaves the panel asleep with no way to wake
+		 * it. lk2nd already leaves the panel initialised and
+		 * streaming; keep that state and only drop the MDP
+		 * active flag so the handoff finishes.
+		 */
+		if (strstr(saved_command_line, " lk2nd")) {
+			pr_info("%s: lk2nd boot: keep panel as-is at splash finish\n",
+				__func__);
+			ctrl_pdata->ctrl_state &= ~CTRL_STATE_MDP_ACTIVE;
+			break;
+		}
 		if (ctrl_pdata->off_cmds.link_state == DSI_LP_MODE)
 			rc = mdss_dsi_blank(pdata, MDSS_PANEL_POWER_OFF);
 		ctrl_pdata->ctrl_state &= ~CTRL_STATE_MDP_ACTIVE;
@@ -4472,6 +4510,7 @@ int dsi_panel_device_register(struct platform_device *ctrl_pdev,
 	pinfo->cont_splash_enabled =
 		ctrl_pdata->mdss_util->panel_intf_status(pinfo->pdest,
 		MDSS_PANEL_INTF_DSI) ? true : false;
+
 
 	pr_info("%s: Continuous splash %s\n", __func__,
 		pinfo->cont_splash_enabled ? "enabled" : "disabled");
