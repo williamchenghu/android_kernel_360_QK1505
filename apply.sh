@@ -4,11 +4,13 @@
 # Transforms this repository (patch-stack form: patches/ + apply.sh +
 # PROVENANCE.md only) into the full QK1505 kernel tree:
 #
-#   1. fetch the pinned zeelog/mido 4.9.337 baseline (git fetch; tarball
-#      fallback from our GitHub Release),
+#   1. fetch the pinned zeelog/mido 4.9.337 baseline (git fetch; git-bundle
+#      fallback from our GitHub Release if zeelog is gone),
 #   2. check it out, git-am the 8-patch QK1505 series,
 #   3. cull the xiaomi mido board DTS files,
-#   4. verify the final tree sha against the pin from PROVENANCE.md.
+#   4. verify the final tree sha against the pin from PROVENANCE.md,
+#   5. restore apply.sh/patches/PROVENANCE.md as untracked files so a
+#      rerun works without a fresh clone.
 #
 # Run from the repository root (standalone clone, or kernel/360/QK1505
 # after `repo sync`). Re-run after every `repo sync` (repo resets this
@@ -18,8 +20,9 @@ set -euo pipefail
 readonly BASELINE_REPO="https://github.com/zeelog/android_kernel_xiaomi_mido"
 readonly BASELINE_SHA="f530a435324e72c0da8af27244bbc0ea807e7521"
 readonly BASELINE_TREE="d3b2cf957760b1c5fb4ccb7f3f1e30dc74a1109e"
-readonly BASELINE_TARBALL_URL="https://github.com/williamchenghu/android_kernel_360_QK1505/releases/download/baseline-4.9.337-f530a4353/qk1505-baseline-f530a4353.tar.xz"
-readonly BASELINE_TARBALL_SHA256="ef4a9bb79a5393e57d58440cd0f2bcac439f17ba685f9a5991c1b1d47e40280d"
+readonly BASELINE_BUNDLE_URL="https://github.com/williamchenghu/android_kernel_360_QK1505/releases/download/baseline-4.9.337-f530a4353/qk1505-baseline-f530a4353.bundle"
+readonly BASELINE_BUNDLE_SHA256="95f1df471c40c8e83c67be52b43b94646fa61d533ad36f4943d29d1309ba410b"
+readonly BASELINE_BUNDLE_REF="refs/tags/qk1505-baseline-snapshot"
 
 # Tree pins (see PROVENANCE.md). Any mismatch aborts the apply.
 readonly TREE_AFTER_PATCHES="f951fe71be73ed0e815f5d1966dfb5637ca32591"
@@ -99,7 +102,7 @@ fi
 # APFS): one file overwrites the other at checkout, and git status reports
 # them modified forever. They are pre-existing baseline noise, not real
 # local edits, so exclude them from the dirty check.
-dirty=$(git status --porcelain | grep -Fvx -f <(printf '%s\n' "${CASE_DUPLICATE_FILES[@]}" | sed 's/^...//') || true)
+dirty=$(git status --porcelain --untracked-files=no | grep -Fvx -f <(printf '%s\n' "${CASE_DUPLICATE_FILES[@]}" | sed 's/^...//') || true)
 [ -n "$dirty" ] && die "working tree not clean (excluding baseline case-duplicates); run 'repo sync' (or git reset --hard) first"
 
 # git needs a committer identity; fall back if the build host has none.
@@ -116,17 +119,14 @@ if git fetch --quiet --depth 1 "$BASELINE_REPO" "$BASELINE_SHA" 2>/dev/null; the
     git checkout --quiet --detach FETCH_HEAD
     info "baseline checked out (git fetch)"
 else
-    info "git fetch failed; falling back to Release tarball"
-    tarball="$stage/baseline.tar.xz"
-    curl -fsSL "$BASELINE_TARBALL_URL" -o "$tarball" || die "cannot download $BASELINE_TARBALL_URL"
-    [ "$(sha256_of "$tarball")" = "$BASELINE_TARBALL_SHA256" ] || die "tarball sha256 mismatch"
-    git branch -D qk1505-baseline >/dev/null 2>&1 || true
-    git checkout --quiet --orphan qk1505-baseline
-    git rm -rqf .
-    tar -xf "$tarball" || die "tarball extraction failed"
-    git add -A
-    git commit -q -m "QK1505: import zeelog/mido baseline $BASELINE_SHA (from Release tarball)"
-    info "baseline imported from tarball"
+    info "git fetch failed; falling back to Release git bundle"
+    bundle="$stage/baseline.bundle"
+    curl -fsSL "$BASELINE_BUNDLE_URL" -o "$bundle" || die "cannot download $BASELINE_BUNDLE_URL"
+    [ "$(sha256_of "$bundle")" = "$BASELINE_BUNDLE_SHA256" ] || die "bundle sha256 mismatch"
+    git fetch --quiet "$bundle" "$BASELINE_BUNDLE_REF" \
+        || die "cannot fetch baseline from bundle"
+    git checkout --quiet --detach FETCH_HEAD
+    info "baseline checked out (Release bundle)"
 fi
 [ "$(git rev-parse "HEAD^{tree}")" = "$BASELINE_TREE" ] || die "baseline tree mismatch: got $(git rev-parse "HEAD^{tree}"), expected $BASELINE_TREE"
 
@@ -145,4 +145,14 @@ git commit -q -m "QK1505: cull xiaomi mido board DTS files (unused by QK1505)"
     || die "post-cull tree mismatch: got $(git rev-parse "HEAD^{tree}"), expected $TREE_AFTER_CULL"
 
 info "done: QK1505 kernel tree ready (tree $TREE_AFTER_CULL)"
+
+# --- 4. restore the stack files as untracked ------------------------------
+# The baseline checkout above removed apply.sh/patches/PROVENANCE.md from
+# the working tree. Put them back so a bare rerun (the documented flow
+# after every repo sync) works without a fresh clone.
+cp "$stage/apply.sh" apply.sh && chmod +x apply.sh
+cp -R "$stage/patches" patches
+cp "$stage/PROVENANCE.md" PROVENANCE.md
+cp "$stage/README.md" README.md
+info "restored apply.sh, patches/, PROVENANCE.md, README.md (untracked)"
 info "next: lunch lineage_QK1505-ap2a-userdebug && m"
