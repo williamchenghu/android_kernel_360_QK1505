@@ -1,0 +1,109 @@
+From 7a82fd7ab2d8bf376a79409ddedd067a5e1586d9 Mon Sep 17 00:00:00 2001
+From: williamchenghu <williamcheng.hu@gmail.com>
+Date: Thu, 10 Dec 2026 22:40:05 +0100
+Subject: [PATCH 6/8] dts+mdss_fb: dedicated 16 MiB contiguous fb carveout heap
+ for lk2nd boots
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+With the MDP on physical addresses, the framebuffer must be one
+physically linear block; the ION system heap hands out mixed-order page
+runs ({8,4,0}) and the linear fetch walks into unrelated memory after
+the first chunk, which showed up as horizontal-stripe garbage.
+
+- msm8953-memory-qk1505.dtsi: fb_contig_region, 16 MiB shared-dma-pool,
+  4 MiB alignment, dynamically placed (same pattern as qseecom_mem)
+- msm8953-ion.dtsi: ion-heap@26 backed by that region, heap type DMA
+  (kernel-mappable; the mm SECURE_DMA heap is not — v20/v21 dead ends)
+- mdss_fb.c: allocate the lk2nd fb from heap 26
+
+Hardware-verified (v23): RGB0 SRC0_ADDR inside the carveout, recovery
+UI renders correctly, touch and volume keys work.
+---
+ arch/arm64/boot/dts/qcom/msm8953-ion.dtsi     |  6 ++++++
+ .../qcom/qk1505/msm8953-memory-qk1505.dtsi    | 14 ++++++++++++++
+ drivers/video/fbdev/msm/mdss_fb.c             | 19 +++++++++++++++++--
+ 3 files changed, 37 insertions(+), 2 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/msm8953-ion.dtsi b/arch/arm64/boot/dts/qcom/msm8953-ion.dtsi
+index 00203a21f20b..a059561c5735 100644
+--- a/arch/arm64/boot/dts/qcom/msm8953-ion.dtsi
++++ b/arch/arm64/boot/dts/qcom/msm8953-ion.dtsi
+@@ -21,6 +21,12 @@
+ 			qcom,ion-heap-type = "SYSTEM";
+ 		};
+ 
++		qcom,ion-heap@26 { /* FB CONTIG HEAP (lk2nd) */
++			reg = <26>;
++			memory-region = <&fb_contig_mem>;
++			qcom,ion-heap-type = "DMA";
++		};
++
+ 		qcom,ion-heap@8 { /* CP_MM HEAP */
+ 			reg = <8>;
+ 			memory-region = <&secure_mem>;
+diff --git a/arch/arm64/boot/dts/qcom/qk1505/msm8953-memory-qk1505.dtsi b/arch/arm64/boot/dts/qcom/qk1505/msm8953-memory-qk1505.dtsi
+index e5c7b88177ad..3e3f18362964 100644
+--- a/arch/arm64/boot/dts/qcom/qk1505/msm8953-memory-qk1505.dtsi
++++ b/arch/arm64/boot/dts/qcom/qk1505/msm8953-memory-qk1505.dtsi
+@@ -16,5 +16,19 @@
+ 			reg = <0x0 0x8f400000 0x0 0x200000>;
+ 			label = "param_mem";
+ 		};
++
++		/*
++		 * Physically contiguous fb carveout for lk2nd boots: the MDP
++		 * runs SMMU-bypass (old TZ refuses the context-bank attach),
++		 * so the framebuffer must be one physically linear block.
++		 * Shared-dma-pool places it dynamically, same as qseecom_mem.
++		 */
++		fb_contig_mem: fb_contig_region {
++			compatible = "shared-dma-pool";
++			alloc-ranges = <0 0x00000000 0 0xffffffff>;
++			reusable;
++			alignment = <0 0x400000>;
++			size = <0 0x1000000>; /* 16 MiB */
++		};
+ 	};
+ };
+diff --git a/drivers/video/fbdev/msm/mdss_fb.c b/drivers/video/fbdev/msm/mdss_fb.c
+index 8105c75d8a59..ed7e10a2d32e 100644
+--- a/drivers/video/fbdev/msm/mdss_fb.c
++++ b/drivers/video/fbdev/msm/mdss_fb.c
+@@ -26,6 +26,8 @@
+ #include <linux/dma-buf.h>
+ #include <linux/fb.h>
+ #include <linux/init.h>
++#include <linux/string.h>
++extern char *saved_command_line;
+ #include <linux/ioport.h>
+ #include <linux/kernel.h>
+ #include <linux/memory.h>
+@@ -2281,8 +2283,21 @@ int mdss_fb_alloc_fb_ion_memory(struct msm_fb_data_type *mfd, size_t fb_size)
+ 	}
+ 
+ 	pr_debug("size for mmap = %zu\n", fb_size);
+-	mfd->fb_ion_handle = ion_alloc(mfd->fb_ion_client, fb_size, SZ_4K,
+-			ION_HEAP(ION_SYSTEM_HEAP_ID), 0);
++
++	/*
++	 * QK1505 lk2nd boot: the MDP SMMU stays unattached (the old TZ
++	 * rejects the secure-context attach), so the MDP fetches the
++	 * framebuffer over physical addresses. The system heap hands out
++	 * non-contiguous page runs, which turns into horizontal garbage
++	 * once the fetch walks past the first chunk. Allocate from the
++	 * physically contiguous mm carveout instead.
++	 */
++	if (strstr(saved_command_line, " lk2nd"))
++		mfd->fb_ion_handle = ion_alloc(mfd->fb_ion_client, fb_size,
++				SZ_4K, ION_HEAP(26), 0); /* qk1505 fb contig heap */
++	else
++		mfd->fb_ion_handle = ion_alloc(mfd->fb_ion_client, fb_size,
++				SZ_4K, ION_HEAP(ION_SYSTEM_HEAP_ID), 0);
+ 	if (IS_ERR_OR_NULL(mfd->fb_ion_handle)) {
+ 		pr_err("unable to alloc fbmem from ion - %ld\n",
+ 				PTR_ERR(mfd->fb_ion_handle));
+-- 
+2.54.0 (Apple Git-157)
+

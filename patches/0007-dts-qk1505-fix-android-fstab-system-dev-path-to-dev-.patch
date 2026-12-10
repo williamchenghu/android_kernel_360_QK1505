@@ -1,0 +1,29 @@
+From c657a93504f519a689ff2db6c7990e8685de6caf Mon Sep 17 00:00:00 2001
+From: williamchenghu <williamcheng.hu@gmail.com>
+Date: Thu, 10 Dec 2026 22:40:05 +0100
+Subject: [PATCH 7/8] dts: qk1505: fix android fstab system dev path to
+ /dev/block/by-name
+
+The /dev/block/platform/soc/7824900.sdhci/ path layer does not exist on
+this ramdisk; ueventd exposes PARTNAME links under /dev/block/by-name/.
+Matches the ramdisk fstab.qcom fix in the device tree repo.
+---
+ arch/arm64/boot/dts/qcom/qk1505/msm8953-general-qk1505.dtsi | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/qk1505/msm8953-general-qk1505.dtsi b/arch/arm64/boot/dts/qcom/qk1505/msm8953-general-qk1505.dtsi
+index af0dc793eb7c..a9b2c3da60a1 100644
+--- a/arch/arm64/boot/dts/qcom/qk1505/msm8953-general-qk1505.dtsi
++++ b/arch/arm64/boot/dts/qcom/qk1505/msm8953-general-qk1505.dtsi
+@@ -24,7 +24,7 @@
+ 
+ 			system {
+ 				compatible = "android,system";
+-				dev = "/dev/block/platform/soc/7824900.sdhci/by-name/system";
++				dev = "/dev/block/by-name/system";
+ 				type = "ext4";
+ 				mnt_flags = "ro,barrier=1,discard";
+ 				fsmgr_flags = "wait";
+-- 
+2.54.0 (Apple Git-157)
+

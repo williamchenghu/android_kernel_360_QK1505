@@ -1,0 +1,153 @@
+From 1027aa14b6baeb1669376d19092f07afe9b5bc50 Mon Sep 17 00:00:00 2001
+From: williamchenghu <williamcheng.hu@gmail.com>
+Date: Thu, 10 Dec 2026 22:40:05 +0100
+Subject: [PATCH 8/8] mdss: lk2nd ctl handoff hardening and register-level
+ diagnostics
+
+- mdss_mdp_ctl.c: if the ctl is still in reset at start (lk2nd hands
+  the bootloader timing engine over live), stop the DSI video engine
+  first, then take the ctl out of reset before programming it
+- Enhanced reset/underrun error reporting: play/vsync/underrun counters
+  on the hw-recovery error, VBIF halt + clk status on pipe fetch halt,
+  plus pr_info breadcrumbs on ctl start/stop/reset and timegen off/on.
+  These carried the v13-v23 bring-up; kept for the next display issue.
+---
+ drivers/video/fbdev/msm/mdss_mdp_ctl.c        | 37 +++++++++++++++++--
+ drivers/video/fbdev/msm/mdss_mdp_intf_video.c |  3 ++
+ drivers/video/fbdev/msm/mdss_mdp_pipe.c       |  9 ++++-
+ 3 files changed, 43 insertions(+), 6 deletions(-)
+
+diff --git a/drivers/video/fbdev/msm/mdss_mdp_ctl.c b/drivers/video/fbdev/msm/mdss_mdp_ctl.c
+index 4c7878a3f49d..1c11212c7c3e 100644
+--- a/drivers/video/fbdev/msm/mdss_mdp_ctl.c
++++ b/drivers/video/fbdev/msm/mdss_mdp_ctl.c
+@@ -25,6 +25,8 @@
+ #include <soc/qcom/event_timer.h>
+ #include "mdss_fb.h"
+ #include "mdss_mdp.h"
++static u32 mdss_mdp_poll_ctl_reset_status(struct mdss_mdp_ctl *ctl, u32 cnt);
++void mdss_dsi_controller_cfg(int enable, struct mdss_panel_data *pdata);
+ #include "mdss_mdp_trace.h"
+ #include "mdss_debug.h"
+ 
+@@ -4191,6 +4193,25 @@ static int mdss_mdp_ctl_start_sub(struct mdss_mdp_ctl *ctl, bool handoff)
+ 	 * (1) handoff
+ 	 * (2) continuous splash finished.
+ 	 */
++	{
++		u32 sr = mdss_mdp_ctl_read(ctl,
++			MDSS_MDP_REG_CTL_SW_RESET) & 1;
++
++		pr_info("DIAG start_pre ctl=%d sw_reset=%u\n", ctl->num, sr);
++		if (sr && strstr(saved_command_line, " lk2nd") &&
++				ctl->panel_data) {
++			/* stop the bootloader's DSI video engine first */
++			mdss_dsi_controller_cfg(0, ctl->panel_data);
++			pr_info("DIAG start_pre after dsi off sw_reset=%u\n",
++				mdss_mdp_ctl_read(ctl,
++				MDSS_MDP_REG_CTL_SW_RESET) & 1);
++			mdss_mdp_ctl_write(ctl,
++				MDSS_MDP_REG_CTL_SW_RESET, 1);
++			pr_info("DIAG start_pre reset poll=%u\n",
++				mdss_mdp_poll_ctl_reset_status(ctl, 320));
++		}
++	}
++
+ 	if (handoff || !ctl->panel_data->panel_info.cont_splash_enabled) {
+ 		if (ctl->ops.start_fnc)
+ 			ret = ctl->ops.start_fnc(ctl);
+@@ -4246,7 +4267,9 @@ int mdss_mdp_ctl_start(struct mdss_mdp_ctl *ctl, bool handoff)
+ 	struct mdss_data_type *mdata = mdss_mdp_get_mdata();
+ 	int ret = 0;
+ 
+-	pr_debug("ctl_num=%d, power_state=%d\n", ctl->num, ctl->power_state);
++	pr_info("DIAG ctl_start ctl=%d power=%d pending_sw=%d sw_reset=%u\n",
++		ctl->num, ctl->power_state, ctl->pending_mode_switch,
++		mdss_mdp_ctl_read(ctl, MDSS_MDP_REG_CTL_SW_RESET) & 1);
+ 
+ 	if (mdss_mdp_ctl_is_power_on_interactive(ctl)
+ 			&& !(ctl->pending_mode_switch)) {
+@@ -4312,7 +4335,8 @@ int mdss_mdp_ctl_stop(struct mdss_mdp_ctl *ctl, int power_state)
+ 	int ret = 0;
+ 	struct mdss_data_type *mdata = mdss_mdp_get_mdata();
+ 
+-	pr_debug("ctl_num=%d, power_state=%d\n", ctl->num, ctl->power_state);
++	pr_info("DIAG ctl_stop ctl=%d power=%d\n", ctl->num,
++		ctl->power_state);
+ 
+ 	if (!ctl->mfd->panel_reconfig && !mdss_mdp_ctl_is_power_on(ctl)) {
+ 		pr_debug("%s %d already off!\n", __func__, __LINE__);
+@@ -4461,8 +4485,9 @@ void mdss_mdp_check_ctl_reset_status(struct mdss_mdp_ctl *ctl)
+ 	/* poll for at least ~1 frame */
+ 	status = mdss_mdp_poll_ctl_reset_status(ctl, 320);
+ 	if (status) {
+-		pr_err("hw recovery is not complete for ctl:%d status:0x%x\n",
+-			ctl->num, status);
++		pr_err("hw recovery is not complete for ctl:%d status:0x%x play=%u vsync=%u underrun=%u\n",
++			ctl->num, status, ctl->play_cnt,
++			ctl->vsync_cnt, ctl->underrun_cnt);
+ 		MDSS_XLOG_TOUT_HANDLER("mdp", "vbif", "vbif_nrt", "dbg_bus",
+ 			"vbif_dbg_bus", "dsi_dbg_bus", "panic");
+ 	}
+@@ -4487,6 +4512,10 @@ int mdss_mdp_ctl_reset(struct mdss_mdp_ctl *ctl, bool is_recovery)
+ 	}
+ 
+ 	mixer = ctl->mixer_left;
++	pr_info("DIAG ctl_reset ctl=%d recovery=%d caller=%pS play=%u vsync=%u timegen=%d\n",
++		ctl->num, is_recovery, __builtin_return_address(0),
++		ctl->play_cnt, ctl->vsync_cnt,
++		ctl->intf_ctx[MASTER_CTX] ? 1 : 0);
+ 	mdss_mdp_ctl_write(ctl, MDSS_MDP_REG_CTL_SW_RESET, 1);
+ 
+ 	status = mdss_mdp_poll_ctl_reset_status(ctl, 20);
+diff --git a/drivers/video/fbdev/msm/mdss_mdp_intf_video.c b/drivers/video/fbdev/msm/mdss_mdp_intf_video.c
+index ed98df68aa9c..a3990f965cfd 100644
+--- a/drivers/video/fbdev/msm/mdss_mdp_intf_video.c
++++ b/drivers/video/fbdev/msm/mdss_mdp_intf_video.c
+@@ -807,6 +807,7 @@ void mdss_mdp_turn_off_time_engine(struct mdss_mdp_ctl *ctl,
+ {
+ 	struct mdss_mdp_ctl *sctl;
+ 
++	pr_info("DIAG timegen_off ctl=%d ref=%d\n", ctl->num, ctx->ref_cnt);
+ 	mdp_video_write(ctx, MDSS_MDP_REG_INTF_TIMING_ENGINE_EN, 0);
+ 	/* wait for at least one VSYNC for proper TG OFF */
+ 	msleep(sleep_time);
+@@ -939,6 +940,7 @@ static int mdss_mdp_video_stop(struct mdss_mdp_ctl *ctl, int panel_power_state)
+ 	}
+ 
+ 	intfs_num = ctl->intf_num - MDSS_MDP_INTF0;
++	pr_info("DIAG video_stop ctl=%d intf=%d\n", ctl->num, ctl->intf_num);
+ 	ret = mdss_mdp_video_intfs_stop(ctl, ctl->panel_data, intfs_num);
+ 	if (IS_ERR_VALUE((unsigned long)ret)) {
+ 		pr_err("unable to stop video interface: %d\n", ret);
+@@ -2218,6 +2220,7 @@ int mdss_mdp_video_start(struct mdss_mdp_ctl *ctl)
+ 	int intfs_num, ret = 0;
+ 
+ 	intfs_num = ctl->intf_num - MDSS_MDP_INTF0;
++	pr_info("DIAG video_start ctl=%d intf=%d\n", ctl->num, ctl->intf_num);
+ 	ret = mdss_mdp_video_intfs_setup(ctl, ctl->panel_data, intfs_num);
+ 	if (IS_ERR_VALUE((unsigned long)ret)) {
+ 		pr_err("unable to set video interface: %d\n", ret);
+diff --git a/drivers/video/fbdev/msm/mdss_mdp_pipe.c b/drivers/video/fbdev/msm/mdss_mdp_pipe.c
+index 9824fd28b333..f2cf2ede4cef 100644
+--- a/drivers/video/fbdev/msm/mdss_mdp_pipe.c
++++ b/drivers/video/fbdev/msm/mdss_mdp_pipe.c
+@@ -1649,8 +1649,13 @@ int mdss_mdp_pipe_fetch_halt(struct mdss_mdp_pipe *pipe, bool is_recovery)
+ 
+ 	if (!is_idle && !in_use) {
+ 
+-		pr_err("%pS: pipe%d is not idle. xin_id=%d\n",
+-			__builtin_return_address(0), pipe->num, pipe->xin_id);
++		pr_err("%pS: pipe%d is not idle. xin_id=%d clk_ctrl=0x%x clk_status=0x%x vbif_halt0=0x%x vbif_halt1=0x%x\n",
++			__builtin_return_address(0), pipe->num, pipe->xin_id,
++			readl_relaxed(mdata->mdp_base + pipe->clk_ctrl.reg_off),
++			readl_relaxed(mdata->mdp_base + pipe->clk_status.reg_off),
++			MDSS_VBIF_READ(mdata, MMSS_VBIF_XIN_HALT_CTRL0, is_nrt_vbif),
++			MDSS_VBIF_READ(mdata, MMSS_VBIF_XIN_HALT_CTRL1, is_nrt_vbif));
++
+ 
+ 		mutex_lock(&mdata->reg_lock);
+ 		idle_mask = BIT(pipe->xin_id + 16);
+-- 
+2.54.0 (Apple Git-157)
+

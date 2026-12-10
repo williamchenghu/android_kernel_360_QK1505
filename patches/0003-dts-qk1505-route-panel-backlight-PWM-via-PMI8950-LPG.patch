@@ -1,0 +1,85 @@
+From ee740b415b2aaf09f89ca42a66ee2b5a16c68de8 Mon Sep 17 00:00:00 2001
+From: williamchenghu <williamcheng.hu@gmail.com>
+Date: Thu, 10 Dec 2026 22:40:04 +0100
+Subject: [PATCH 3/8] dts: qk1505: route panel backlight PWM via PMI8950 LPG
+ DTEST1 -> MPP4 DTEST2
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Stock dtb_48.dts chain: PMI8950 pwm@b000 (LPG ch1) drives DTEST1;
+PM8953 MPP4 (src-sel=5 => DTEST2 in the qpnp-pin selector encoding)
+follows it out to the panel BKLT line.
+
+- Panel: bl_ctrl_pwm with qcom,mdss-dsi-bl-pwm-pmi + pwms = <&pmi8950_pwm>
+  (takes the of_pwm_get() path bound to the PMI8950 LPG; pm8953_pwm@bc00
+  stays disabled as in stock)
+- pmi8950_pwm: enable + route LPG ch1 to DTEST1
+- MPP4: qcom,dtest = <2> — the earlier <1> wired MPP4 to DTEST1 and the
+  pin stayed silent; DTEST2 matches stock src-sel=5 and lights the
+  backlight (user-verified, v19)
+---
+ .../qk1505/dsi-panel-ft8716-1080p-video.dtsi    | 10 ++++++++--
+ .../dts/qcom/qk1505/msm8953-display-qk1505.dtsi | 17 +++++++++++++++--
+ 2 files changed, 23 insertions(+), 4 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/qk1505/dsi-panel-ft8716-1080p-video.dtsi b/arch/arm64/boot/dts/qcom/qk1505/dsi-panel-ft8716-1080p-video.dtsi
+index aded9bc65a9a..f73eae92cf2d 100644
+--- a/arch/arm64/boot/dts/qcom/qk1505/dsi-panel-ft8716-1080p-video.dtsi
++++ b/arch/arm64/boot/dts/qcom/qk1505/dsi-panel-ft8716-1080p-video.dtsi
+@@ -94,8 +94,14 @@
+ 		qcom,mdss-dsi-mdp-trigger = "none";
+ 		qcom,mdss-dsi-bl-pmic-control-type = "bl_ctrl_pwm";
+ 		qcom,mdss-dsi-bl-pmic-pwm-frequency = <100>;
+-		qcom,mdss-dsi-bl-pmic-bank-select = <0>;
+-		qcom,mdss-dsi-pwm-gpio = <&pm8953_mpps 4 0>;
++		/*
++		 * Stock dtb_48.dts chain: PMI8950 pwm@b000 (LPG ch1) drives
++		 * DTEST1; PM8953 MPP4 (qcom,dtest = <1>) follows DTEST1 out to
++		 * the panel BKLT line. bl-pwm-pmi makes the panel driver take
++		 * the of_pwm_get() path bound to &pmi8950_pwm below.
++		 */
++		qcom,mdss-dsi-bl-pwm-pmi;
++		pwms = <&pmi8950_pwm 0 10000000>;
+ 		qcom,panel-supply-entries = <&dsi_panel_pwr_supply>;
+ 		qcom,mdss-dsi-reset-sequence = <1 5>, <0 10>, <1 10>;
+ 		qcom,mdss-pan-physical-width-dimension = <68>;
+diff --git a/arch/arm64/boot/dts/qcom/qk1505/msm8953-display-qk1505.dtsi b/arch/arm64/boot/dts/qcom/qk1505/msm8953-display-qk1505.dtsi
+index e0e943883cf8..d96f6baa846e 100644
+--- a/arch/arm64/boot/dts/qcom/qk1505/msm8953-display-qk1505.dtsi
++++ b/arch/arm64/boot/dts/qcom/qk1505/msm8953-display-qk1505.dtsi
+@@ -34,8 +34,15 @@
+ 	qcom,platform-reset-gpio = <&tlmm 61 0>;
+ };
+ 
+-&pm8953_pwm {
++/*
++ * Stock dtb_48.dts: the panel PWM source is the PMI8950 LPG (pwm@b000,
++ * channel 1), routed out via DTEST1 to PM8953 MPP4. Enable it with the
++ * same dtest routing; pm8953_pwm @bc00 stays disabled as in stock.
++ */
++&pmi8950_pwm {
+ 	status = "okay";
++	qcom,dtest-line = <1>;
++	qcom,dtest-output = <1>;
+ };
+ 
+ &pm8953_vadc {
+@@ -53,7 +60,13 @@
+ 		output-high;
+ 		drive-strength = <2>;
+ 		power-source = <0>;
+-		qcom,dtest = <1>; /* DTEST1 / LPG PWM */
++		/*
++		 * Stock dtb_48.dts programs MPP4 src-sel=5, i.e. DTEST2 in
++		 * the selector encoding (4=DTEST1..7=DTEST4). The PMI8950 LPG
++		 * PWM reaches the backlight only through DTEST2 on this board;
++		 * DTEST1 leaves the pin silent.
++		 */
++		qcom,dtest = <2>; /* DTEST2, matches stock src-sel=5 */
+ 		bias-disable = <0>;
+ 		status = "okay";
+ 	};
+-- 
+2.54.0 (Apple Git-157)
+

@@ -1,0 +1,86 @@
+# PROVENANCE — QK1505 kernel patch stack
+
+This repository stores **only what we wrote**. The full kernel tree is
+reconstructed at build time from a pinned external baseline plus the patch
+series in [`patches/`](patches/). Clone size ~1 MiB instead of ~183 MiB.
+
+## What is ours, and where it lives
+
+| Content | Form in this repo | Count |
+|---|---|---|
+| QK1505 commit series | `patches/0001..0008.patch` (`git format-patch`) | 8 patches |
+| Board files (DTS/defconfig) | **inside the patches** — the board files are new in 0001 and modified by 0002/0003/0006/0007, so a separate `dts-qk1505/` copy would fight `git am` and drift from the patches (one fact, one home) | 10 board files |
+| Applier | [`apply.sh`](apply.sh) | 1 script |
+| This provenance record | `PROVENANCE.md` | 1 file |
+
+The 8-patch series is the pre-squash development history of the merged
+commits `4035f7417251` → `a46f2b5d1a50` → `b1f65b35f193` on the former
+full-tree `lineage-21.0` (display series = pre-squash PR
+williamchenghu/android_kernel_360_QK1505#2). The series' end tree is
+**byte-identical** to the merged, hardware-verified tip.
+
+## Pins
+
+| Pin | Value | Meaning |
+|---|---|---|
+| Baseline commit | `f530a435324e72c0da8af27244bbc0ea807e7521` | zeelog/mido `mm: Restore vmcscan default swappiness value (60)`, 2024-09-15 |
+| Baseline tree | `d3b2cf957760b1c5fb4ccb7f3f1e30dc74a1109e` | `apply.sh` verifies the checkout before patching |
+| Tree after patches | `f951fe71be73ed0e815f5d1966dfb5637ca32591` | = former full-tree `lineage-21.0` tip `b1f65b35f193` tree; the **hardware-verified v24 tree** |
+| Tree after cull | `50ba6f109d3039e5a4fa831c3b1df3394c5b949b` | end state of `apply.sh`; `CONFIG_MACH_XIAOMI_C6`'s dtb rule would be a no-op anyway — our defconfig never sets it |
+
+## Baseline sources (in priority order)
+
+1. **Primary**: `git fetch --depth 1 https://github.com/zeelog/android_kernel_xiaomi_mido f530a4353…`
+2. **Fallback**: Release tarball on our own repo — `releases/download/baseline-4.9.337-f530a4353/qk1505-baseline-f530a4353.tar.xz`
+   (101 MiB, sha256 `ef4a9bb79a5393e57d58440cd0f2bcac439f17ba685f9a5991c1b1d47e40280d`) — protects against zeelog (a personal repo) vanishing.
+
+## Why image byte-compare is impossible (and what the real invariant is)
+
+The Android kernel build embeds the building tree's git sha into the kernel
+release string (`4.9.337-perf-g<sha>`, via `scripts/setlocalversion`), so
+every rebuild from a different history produces a different `recovery.img`
+even from an identical tree. The v24-verified image additionally was built
+from a since-deleted 23-commit TEMP branch. The verified invariant is the
+**tree**, not the binary: `apply.sh` pins and checks the tree shas above.
+The issue's own escape hatch ("differences fully explained → compare trees
+instead of binaries") applies.
+
+## Hardware-verified lineage (per-patch verification version)
+
+| Patch | Subject | Verified at |
+|---|---|---|
+| 0001 | QK1505: Port MSM8953 QRD SKU3 DTS, qk1505_defconfig, and FT8716 safety locks | v1–v13 (PR#1 era, boot-verified from `4035f7417`) |
+| 0002 | arm64: dts: qk1505: restore stock Speed Bin 2 tables and reserved-memory | v13 (PR#1, `recovery-qk1505-bin2-memfix.img`, #29/#35 freeze fixed) |
+| 0003 | dts: qk1505: route panel backlight PWM via PMI8950 LPG DTEST1 → MPP4 DTEST2 | v19 (backlight lit, user-verified) |
+| 0004 | mdss: keep MDP on physical addresses and GDSC powered on lk2nd boots | v2x (PR#2 series) |
+| 0005 | mdss_dsi: TPG FIFO command path and inherited-controller handling | v2x |
+| 0006 | dts+mdss_fb: dedicated 16 MiB contiguous fb carveout heap | v23 (`recovery-v23-fbcarve.img`, UI/touch/keys user-verified) |
+| 0007 | dts: qk1505: fix android fstab system dev path | v24 (`recovery-v24-fstab.img`) |
+| 0008 | mdss: lk2nd ctl handoff hardening and register-level diagnostics | v24 |
+
+Full hardware evidence: #36 (comment `7600832498`).
+
+## Mido cull (Phase 3)
+
+`apply.sh` deletes 9 xiaomi mido board DTS files before patching:
+`arch/arm64/boot/dts/qcom/mido/` (8 `.dtsi`) + `msm8953-qrd-sku3-mido.dts`.
+The issue estimated ~20 candidates; the measured set of board DTS files is 9.
+Other mido-named content (`mido_defconfig`, `vendor/mido_defconfig`,
+`fpc_mido/`, `goodix_mido/` fingerprint drivers) is **not** board DTS and
+stays (out of the issue's cull scope). Nothing in the QK1505 include chain
+references any culled file, and their dtb rule (`msm8953-qrd-sku3-mido.dtb`)
+is guarded by `CONFIG_MACH_XIAOMI_C6`, never set by `qk1505_defconfig`.
+
+## Safety locks (verified in the reconstructed tree)
+
+- `FTS_AUTO_UPGRADE_EN 0` and `FTS_GESTURE_EN 0` (`focaltech_config.h`, patches 0001)
+- `CONFIG_BUILD_ARM64_APPENDED_DTB_IMAGE_NAMES="qcom/msm8953-qrd-sku3-qk1505"` (defconfig)
+- `dt_size=0` on all boot/recovery images (device-repo `BoardConfig.mk`)
+- `boot.img < 63.5 MiB` (lk2nd 23.1 must stay within `/boot+0..512 KiB`)
+
+## Cross-repo wiring
+
+- Device repo `local_manifests/qk1505.xml` pins `kernel/360/QK1505` to `lineage-21.0` — unchanged (the patch-stack form lives on the same branch name).
+- `TARGET_KERNEL_SOURCE := kernel/360/QK1505` (`BoardConfig.mk`) — unchanged.
+- Build flow: `repo sync` → `apply.sh` → `lunch lineage_QK1505-ap2a-userdebug` → `m`. `apply.sh` is idempotent; re-run it after every `repo sync`.
+- Issue #38 measured the series as "6 patches"; the actual pre-squash series is 8 (port + speed-bin + 6 display commits). This repo carries the 8.

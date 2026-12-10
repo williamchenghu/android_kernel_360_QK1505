@@ -1,0 +1,1335 @@
+From 4035f741725143f16147f61888a9783a95f28b8d Mon Sep 17 00:00:00 2001
+From: Cheng Hu <williamcheng.hu@gmail.com>
+Date: Sun, 6 Dec 2026 23:54:05 +0100
+Subject: [PATCH 1/8] QK1505: Port MSM8953 QRD SKU3 DTS, qk1505_defconfig, and
+ FT8716 safety locks
+
+---
+ arch/arm64/Kconfig.platforms                  |   7 +
+ arch/arm64/boot/dts/qcom/Makefile             |   2 +
+ .../boot/dts/qcom/msm8953-qrd-sku3-qk1505.dts |  27 +
+ .../batterydata-qk1505-atl-5000mah.dtsi       |  52 ++
+ .../batterydata-qk1505-coslight-5000mah.dtsi  |  52 ++
+ .../qk1505/dsi-panel-ft8716-1080p-video.dtsi  | 104 +++
+ .../dts/qcom/qk1505/msm8953-audio-qk1505.dtsi |  62 ++
+ .../qcom/qk1505/msm8953-display-qk1505.dtsi   |  60 ++
+ .../qcom/qk1505/msm8953-general-qk1505.dtsi   | 121 +++
+ .../boot/dts/qcom/qk1505/msm8953-qk1505.dtsi  |   7 +
+ arch/arm64/configs/qk1505_defconfig           | 703 ++++++++++++++++++
+ .../focaltech_touch/focaltech_config.h        |   6 +-
+ 12 files changed, 1200 insertions(+), 3 deletions(-)
+ create mode 100644 arch/arm64/boot/dts/qcom/msm8953-qrd-sku3-qk1505.dts
+ create mode 100644 arch/arm64/boot/dts/qcom/qk1505/batterydata-qk1505-atl-5000mah.dtsi
+ create mode 100644 arch/arm64/boot/dts/qcom/qk1505/batterydata-qk1505-coslight-5000mah.dtsi
+ create mode 100644 arch/arm64/boot/dts/qcom/qk1505/dsi-panel-ft8716-1080p-video.dtsi
+ create mode 100644 arch/arm64/boot/dts/qcom/qk1505/msm8953-audio-qk1505.dtsi
+ create mode 100644 arch/arm64/boot/dts/qcom/qk1505/msm8953-display-qk1505.dtsi
+ create mode 100644 arch/arm64/boot/dts/qcom/qk1505/msm8953-general-qk1505.dtsi
+ create mode 100644 arch/arm64/boot/dts/qcom/qk1505/msm8953-qk1505.dtsi
+ create mode 100644 arch/arm64/configs/qk1505_defconfig
+
+diff --git a/arch/arm64/Kconfig.platforms b/arch/arm64/Kconfig.platforms
+index 32e1b6af9051..c886f238ca06 100644
+--- a/arch/arm64/Kconfig.platforms
++++ b/arch/arm64/Kconfig.platforms
+@@ -385,4 +385,11 @@ endchoice
+ 
+ endif
+ 
++config MACH_360_QK1505
++	bool "360 N4S Snapdragon (QK1505)"
++	select ARCH_QCOM
++	select ARCH_MSM8953
++	help
++	  Support for 360 N4S Snapdragon (QK1505) board.
++
+ endmenu
+diff --git a/arch/arm64/boot/dts/qcom/Makefile b/arch/arm64/boot/dts/qcom/Makefile
+index 84aef120f364..adad305d7f1f 100644
+--- a/arch/arm64/boot/dts/qcom/Makefile
++++ b/arch/arm64/boot/dts/qcom/Makefile
+@@ -536,6 +536,8 @@ sda429-bg-wdp-overlay.dtbo-base := sda429-bg-wdp.dtb
+ else
+ ifeq ($(CONFIG_MACH_XIAOMI_MSM8953),y)
+ dtb-$(CONFIG_MACH_XIAOMI_C6) += msm8953-qrd-sku3-mido.dtb
++else ifeq ($(CONFIG_MACH_360_QK1505),y)
++dtb-$(CONFIG_MACH_360_QK1505) += msm8953-qrd-sku3-qk1505.dtb
+ else
+ dtb-$(CONFIG_ARCH_MSM8953) += msm8953-cdp.dtb \
+ 	msm8953-mtp.dtb \
+diff --git a/arch/arm64/boot/dts/qcom/msm8953-qrd-sku3-qk1505.dts b/arch/arm64/boot/dts/qcom/msm8953-qrd-sku3-qk1505.dts
+new file mode 100644
+index 000000000000..8641ef361494
+--- /dev/null
++++ b/arch/arm64/boot/dts/qcom/msm8953-qrd-sku3-qk1505.dts
+@@ -0,0 +1,27 @@
++/*
++ * Copyright (c) 2015-2017, The Linux Foundation. All rights reserved.
++ * Copyright (c) 2026, QK1505 LineageOS 21 Bring-up
++ *
++ * This program is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License version 2 and
++ * only version 2 as published by the Free Software Foundation.
++ */
++
++/dts-v1/;
++
++#include "msm8953.dtsi"
++#include "pmi8950.dtsi"
++#include "msm8953-pmi8950.dtsi"
++
++/ {
++	model = "Qualcomm Technologies, Inc. MSM8953 QRD SKU3 (360 N4S QK1505)";
++	compatible = "qcom,msm8953-qrd-sku3",
++		   "qcom,msm8953-qrd", "qcom,msm8953", "qcom,qrd";
++	qcom,msm-id = <0x125 0x0>;
++	qcom,board-id = <0x2000b 0x0>;
++};
++
++#include "msm8953-qrd-sku3.dtsi"
++#include "msm8953-mdss-panels.dtsi"
++
++#include "qk1505/msm8953-qk1505.dtsi"
+diff --git a/arch/arm64/boot/dts/qcom/qk1505/batterydata-qk1505-atl-5000mah.dtsi b/arch/arm64/boot/dts/qcom/qk1505/batterydata-qk1505-atl-5000mah.dtsi
+new file mode 100644
+index 000000000000..5ed58ad2ba21
+--- /dev/null
++++ b/arch/arm64/boot/dts/qcom/qk1505/batterydata-qk1505-atl-5000mah.dtsi
+@@ -0,0 +1,52 @@
++/*
++ * 360 N4S (QK1505) ATL NVT QK-394 5000 mAh battery profile (30 kOhm)
++ * Extracted verbatim from stock dtb_48.dts
++ */
++
++qcom,Batterydata_CM298ATL_5000mAh {
++	qcom,max-voltage-uv = <4400000>;
++	qcom,nom-batt-capacity-mah = <5000>;
++	qcom,batt-id-kohm = <30>;
++	qcom,battery-beta = <3435>;
++	qcom,battery-type = "ATL_NVT_QK-394";
++	qcom,chg-rslow-comp-c1 = <2803112>;
++	qcom,chg-rslow-comp-c2 = <3304418>;
++	qcom,chg-rs-to-rslow = <649448>;
++	qcom,chg-rslow-comp-thr = <0x99>;
++	qcom,checksum = <0x169e>;
++	qcom,gui-version = "PMI8950GUI - 2.0.0.16";
++	qcom,fg-profile-data = [
++		de 83 b0 7c
++		e6 80 ce 76
++		66 83 6a 74
++		7d 89 9c 94
++		3a 82 b3 99
++		c6 bc 62 c9
++		55 10 27 83
++		b4 6a 1e 68
++		36 60 3b 83
++		ef 78 b8 85
++		62 81 64 82
++		df 98 0c bc
++		90 c8 77 13
++		8f 13 e8 59
++		14 70 29 fc
++		98 3c aa 3c
++		fd 1e 00 00
++		b2 45 bc 39
++		3f 39 00 00
++		00 00 00 00
++		00 00 00 00
++		66 69 32 68
++		af 71 ad 83
++		63 6d d3 61
++		7b 63 3f 7b
++		01 67 eb 59
++		11 6f 61 98
++		1d 14 61 1e
++		5e a0 71 0c
++		28 00 ff 36
++		f0 11 30 03
++		00 00 00 0c
++	];
++};
+diff --git a/arch/arm64/boot/dts/qcom/qk1505/batterydata-qk1505-coslight-5000mah.dtsi b/arch/arm64/boot/dts/qcom/qk1505/batterydata-qk1505-coslight-5000mah.dtsi
+new file mode 100644
+index 000000000000..ded17e9eecf7
+--- /dev/null
++++ b/arch/arm64/boot/dts/qcom/qk1505/batterydata-qk1505-coslight-5000mah.dtsi
+@@ -0,0 +1,52 @@
++/*
++ * 360 N4S (QK1505) Coslight JIADE QK-394 5000 mAh battery profile (100 kOhm)
++ * Extracted verbatim from stock dtb_48.dts
++ */
++
++qcom,Batterydata_CM298Jiade_5000mAh {
++	qcom,max-voltage-uv = <4400000>;
++	qcom,nom-batt-capacity-mah = <5000>;
++	qcom,batt-id-kohm = <100>;
++	qcom,battery-beta = <3435>;
++	qcom,battery-type = "Coslight_JIADE_QK-394";
++	qcom,chg-rslow-comp-c1 = <3536784>;
++	qcom,chg-rslow-comp-c2 = <5271144>;
++	qcom,chg-rs-to-rslow = <772393>;
++	qcom,chg-rslow-comp-thr = <0xa9>;
++	qcom,checksum = <0xe9d8>;
++	qcom,gui-version = "PMI8950GUI - 2.0.0.16";
++	qcom,fg-profile-data = [
++		e0 83 bf 7c
++		eb 80 d0 76
++		5c 83 3d 6c
++		2b 88 57 8f
++		63 82 1d 98
++		cc b5 7d c1
++		52 14 19 88
++		52 7f c6 82
++		1f 7d 49 83
++		77 72 35 77
++		ab 41 74 82
++		3b 98 17 b6
++		9a c1 5f 0d
++		c9 13 44 5a
++		14 70 29 fc
++		fc 36 f8 45
++		02 42 00 00
++		a4 46 0d 38
++		27 38 00 00
++		00 00 00 00
++		00 00 00 00
++		14 6b d9 68
++		6d 60 48 8a
++		7a 7c 69 72
++		49 64 dd 7b
++		25 75 db 6a
++		2d 5d bd a1
++		2a fe 59 f8
++		57 a0 71 0c
++		28 00 ff 36
++		f0 11 30 03
++		00 00 00 0c
++	];
++};
+diff --git a/arch/arm64/boot/dts/qcom/qk1505/dsi-panel-ft8716-1080p-video.dtsi b/arch/arm64/boot/dts/qcom/qk1505/dsi-panel-ft8716-1080p-video.dtsi
+new file mode 100644
+index 000000000000..aded9bc65a9a
+--- /dev/null
++++ b/arch/arm64/boot/dts/qcom/qk1505/dsi-panel-ft8716-1080p-video.dtsi
+@@ -0,0 +1,104 @@
++/*
++ * 360 N4S Snapdragon (QK1505) FocalTech FT8716 1080p video mode DSI panel
++ * Ported verbatim from stock QK1505 dtb_48.dts (MSM8953 QRD SKU3)
++ */
++
++&mdss_mdp {
++	dsi_ft8716_1080p_vid: qcom,mdss_dsi_ft8716_1080p_video {
++		qcom,mdss-dsi-panel-name = "ft8716 1080p video mode dsi panel";
++		qcom,mdss-dsi-panel-id = <1>;
++		qcom,mdss-dsi-panel-type = "dsi_video_mode";
++		qcom,mdss-dsi-panel-framerate = <60>;
++		qcom,mdss-dsi-virtual-channel-id = <0>;
++		qcom,mdss-dsi-stream = <0>;
++		qcom,mdss-dsi-panel-width = <1080>;
++		qcom,mdss-dsi-panel-height = <1920>;
++		qcom,mdss-dsi-h-front-porch = <32>;
++		qcom,mdss-dsi-h-back-porch = <32>;
++		qcom,mdss-dsi-h-pulse-width = <4>;
++		qcom,mdss-dsi-h-sync-skew = <0>;
++		qcom,mdss-dsi-v-back-porch = <16>;
++		qcom,mdss-dsi-v-front-porch = <16>;
++		qcom,mdss-dsi-v-pulse-width = <2>;
++		qcom,mdss-dsi-h-left-border = <0>;
++		qcom,mdss-dsi-h-right-border = <0>;
++		qcom,mdss-dsi-v-top-border = <0>;
++		qcom,mdss-dsi-v-bottom-border = <0>;
++		qcom,mdss-dsi-bpp = <24>;
++		qcom,mdss-dsi-underflow-color = <0xff>;
++		qcom,mdss-dsi-border-color = <0>;
++		qcom,mdss-dsi-on-command = [
++			29 01 00 00 00 00 02 00 00
++			29 01 00 00 00 00 04 ff 87 16 01
++			29 01 00 00 00 00 02 00 80
++			29 01 00 00 00 00 03 ff 87 16
++			29 01 00 00 00 00 02 00 a2
++			29 01 00 00 00 00 02 c1 30
++			29 01 00 00 00 00 02 00 c1
++			29 01 00 00 00 00 02 c5 46
++			29 01 00 00 00 00 02 00 00
++			29 01 00 00 00 00 04 ff 00 00 00
++			29 01 00 00 00 00 02 00 80
++			29 01 00 00 00 00 03 ff 00 00
++			29 01 00 00 00 00 02 35 00
++			05 01 00 00 78 00 02 11 00
++			05 01 00 00 14 00 02 29 00
++			29 01 00 00 00 00 02 00 00
++			29 01 00 00 00 00 02 99 00
++		];
++		qcom,mdss-dsi-off-command = [
++		29 01 00 00 00 00 02 00 00 29 01 00
++		00 00 00 03 99 95 27 05 01 00 00 14
++		00 02 28 00 05 01 00 00 78 00 02 10
++		00 29 01 00 00 00 00 02 00 00 29 01
++		00 00 00 00 02 99 00 29 01 00 00 00
++		00 02 00 00 29 01 00 00 00 00 05 f7
++		5a a5 87 16
++	];
++		qcom,mdss-dsi-on-command-state = "dsi_lp_mode";
++		qcom,mdss-dsi-off-command-state = "dsi_lp_mode";
++		qcom,mdss-dsi-h-sync-pulse = <1>;
++		qcom,mdss-dsi-traffic-mode = "burst_mode";
++		qcom,mdss-dsi-bllp-eof-power-mode;
++		qcom,mdss-dsi-bllp-power-mode;
++		qcom,mdss-dsi-tx-eot-append;
++		/*
++		 * ESD check kept disabled initially during Milestone 1 bring-up;
++		 * stock QK1505 reg_read check:
++		 * qcom,esd-check-enabled;
++		 * qcom,mdss-dsi-panel-status-command = [06 01 00 01 05 00 01 0a 06 01 00 01 05 00 01 ac];
++		 * qcom,mdss-dsi-panel-status-command-state = "dsi_hs_mode";
++		 * qcom,mdss-dsi-panel-status-read-length = <1 1>;
++		 * qcom,mdss-dsi-panel-status-check-mode = "reg_read";
++		 * qcom,mdss-dsi-panel-status-value = <0x9c 0x00>;
++		 */
++		qcom,mdss-dsi-lane-0-state;
++		qcom,mdss-dsi-lane-1-state;
++		qcom,mdss-dsi-lane-2-state;
++		qcom,mdss-dsi-lane-3-state;
++		qcom,mdss-dsi-panel-timings = [
++		7d 25 1d 00 37 33 22 27 1e 03 04 00
++	];
++		qcom,mdss-dsi-panel-timings-phy-v2 = [
++		23 18 07 08 05 03 04 a0
++		23 18 07 08 05 03 04 a0
++		23 18 07 08 05 03 04 a0
++		23 18 07 08 05 03 04 a0
++		23 1e 07 08 05 03 04 a0
++	];
++		qcom,mdss-dsi-t-clk-post = <0x0d>;
++		qcom,mdss-dsi-t-clk-pre = <0x2d>;
++		qcom,mdss-dsi-bl-min-level = <1>;
++		qcom,mdss-dsi-bl-max-level = <4095>;
++		qcom,mdss-dsi-dma-trigger = "trigger_sw";
++		qcom,mdss-dsi-mdp-trigger = "none";
++		qcom,mdss-dsi-bl-pmic-control-type = "bl_ctrl_pwm";
++		qcom,mdss-dsi-bl-pmic-pwm-frequency = <100>;
++		qcom,mdss-dsi-bl-pmic-bank-select = <0>;
++		qcom,mdss-dsi-pwm-gpio = <&pm8953_mpps 4 0>;
++		qcom,panel-supply-entries = <&dsi_panel_pwr_supply>;
++		qcom,mdss-dsi-reset-sequence = <1 5>, <0 10>, <1 10>;
++		qcom,mdss-pan-physical-width-dimension = <68>;
++		qcom,mdss-pan-physical-height-dimension = <121>;
++	};
++};
+diff --git a/arch/arm64/boot/dts/qcom/qk1505/msm8953-audio-qk1505.dtsi b/arch/arm64/boot/dts/qcom/qk1505/msm8953-audio-qk1505.dtsi
+new file mode 100644
+index 000000000000..b6aeae22548f
+--- /dev/null
++++ b/arch/arm64/boot/dts/qcom/qk1505/msm8953-audio-qk1505.dtsi
+@@ -0,0 +1,62 @@
++/*
++ * 360 N4S Snapdragon (QK1505) internal cajon_codec audio bindings
++ */
++
++&int_codec {
++	status = "okay";
++	qcom,model = "msm8953-snd-card-mtp";
++	qcom,msm-ext-pa = "primary";
++	qcom,msm-mbhc-hphl-swh = <0>;
++	qcom,msm-mbhc-gnd-swh = <1>;
++	qcom,msm-hs-micbias-type = "external";
++	qcom,msm-micbias1-ext-cap;
++	qcom,msm-spk-ext-pa = <&tlmm 41 0>;
++	qcom,cdc-us-euro-gpios = <&tlmm 128 0>;
++	qcom,audio-routing =
++		"RX_BIAS", "MCLK",
++		"SPK_RX_BIAS", "MCLK",
++		"INT_LDO_H", "MCLK",
++		"MIC BIAS External", "Handset Mic",
++		"MIC BIAS External2", "Headset Mic",
++		"MIC BIAS External", "Secondary Mic",
++		"AMIC1", "MIC BIAS External",
++		"AMIC2", "MIC BIAS External2",
++		"AMIC3", "MIC BIAS External";
++	/delete-property/ asoc-wsa-codec-names;
++	/delete-property/ asoc-wsa-codec-prefixes;
++	/delete-property/ msm-vdd-wsa-switch-supply;
++	/delete-property/ qcom,msm-vdd-wsa-switch-voltage;
++	/delete-property/ qcom,msm-vdd-wsa-switch-current;
++};
++
++&ext_codec {
++	status = "disabled";
++};
++
++&wsa881x_i2c_f {
++	status = "disabled";
++};
++
++&wsa881x_i2c_45 {
++	status = "disabled";
++};
++
++&wsa881x_analog_vi_gpio {
++	status = "disabled";
++};
++
++&wsa881x_analog_clk_gpio {
++	status = "disabled";
++};
++
++&wsa881x_analog_reset_gpio {
++	status = "disabled";
++};
++
++&msm_digital_codec {
++	status = "okay";
++};
++
++&pmic_analog_codec {
++	status = "okay";
++};
+diff --git a/arch/arm64/boot/dts/qcom/qk1505/msm8953-display-qk1505.dtsi b/arch/arm64/boot/dts/qcom/qk1505/msm8953-display-qk1505.dtsi
+new file mode 100644
+index 000000000000..e0e943883cf8
+--- /dev/null
++++ b/arch/arm64/boot/dts/qcom/qk1505/msm8953-display-qk1505.dtsi
+@@ -0,0 +1,60 @@
++/*
++ * 360 N4S Snapdragon (QK1505) MDSS DSI & PM8953 MPP4 PWM backlight bindings
++ */
++
++#include "dsi-panel-ft8716-1080p-video.dtsi"
++
++&mdss_mdp {
++	/delete-node/ qcom,mdss_dsi_sim_video;
++	/delete-node/ qcom,mdss_dsi_dual_sim_video;
++	/delete-node/ qcom,mdss_dsi_sim_cmd;
++	/delete-node/ qcom,mdss_dsi_dual_sim_cmd;
++	/delete-node/ qcom,mdss_dsi_truly_1080p_video;
++	/delete-node/ qcom,mdss_dsi_truly_1080p_cmd;
++	/delete-node/ qcom,mdss_dsi_adv7533_1080p;
++	/delete-node/ qcom,mdss_dsi_adv7533_720p;
++	/delete-node/ qcom,mdss_dsi_r69006_1080p_video;
++	/delete-node/ qcom,mdss_dsi_r69006_1080p_cmd;
++	/delete-node/ qcom,mdss_dsi_truly_wuxga_video;
++	/delete-node/ qcom,mdss_dsi_lt8912_1080p_video;
++	/delete-node/ qcom,mdss_dsi_lt8912_480p_video;
++	/delete-node/ qcom,mdss_dsi_hx8399c_truly_video;
++	/delete-node/ qcom,mdss_dsi_boyi_hx83100a_800p_video;
++	/delete-node/ qcom,mdss_dsi_boent51021_1200p_video;
++	/delete-node/ qcom,mdss_dsi_hx8394d_kingdisplay_vid;
++	/delete-node/ qcom,mdss_dsi_inxnt51021_1200p_video;
++};
++
++&mdss_dsi0 {
++	vddio-supply = <&pm8953_l6>;
++	lab-supply = <&lab_regulator>;
++	ibb-supply = <&ibb_regulator>;
++	qcom,dsi-pref-prim-pan = <&dsi_ft8716_1080p_vid>;
++	qcom,platform-te-gpio = <&tlmm 24 0>;
++	qcom,platform-reset-gpio = <&tlmm 61 0>;
++};
++
++&pm8953_pwm {
++	status = "okay";
++};
++
++&pm8953_vadc {
++	/* MPP4 drives FT8716 PWM backlight on QK1505, not case_therm analog input */
++	pinctrl-0 = <&pa_therm1_default>;
++	/delete-node/ chan@13;
++};
++
++&pm8953_mpps {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pm_mpp4_wled_pwm_ctrl_default>;
++	pm_mpp4_wled_pwm_ctrl_default: pm8953_mpp4 {
++		pins = "mpp4";
++		function = "digital";
++		output-high;
++		drive-strength = <2>;
++		power-source = <0>;
++		qcom,dtest = <1>; /* DTEST1 / LPG PWM */
++		bias-disable = <0>;
++		status = "okay";
++	};
++};
+diff --git a/arch/arm64/boot/dts/qcom/qk1505/msm8953-general-qk1505.dtsi b/arch/arm64/boot/dts/qcom/qk1505/msm8953-general-qk1505.dtsi
+new file mode 100644
+index 000000000000..af0dc793eb7c
+--- /dev/null
++++ b/arch/arm64/boot/dts/qcom/qk1505/msm8953-general-qk1505.dtsi
+@@ -0,0 +1,121 @@
++/*
++ * 360 N4S Snapdragon (QK1505) general board bindings:
++ *  - FocalTech FT8716 touch on i2c@78b7000 (0x38, reset tlmm 64, irq tlmm 65)
++ *  - Physical capacitive keys & tlmm 16 keypad-backlight disabled for bring-up
++ *  - PMI8950 qpnp-smbcharger & qpnp-fg with dual 5000 mAh QK-394 profiles
++ *  - System-as-root /system/vendor (no /cust vendor early-mount)
++ */
++
++/ {
++	qrd_batterydata: qcom,battery-data {
++		qcom,batt-id-range-pct = <15>;
++
++		#include "batterydata-qk1505-coslight-5000mah.dtsi"
++		#include "batterydata-qk1505-atl-5000mah.dtsi"
++	};
++};
++
++&firmware {
++	android {
++		/delete-node/ vbmeta;
++
++		fstab {
++			/delete-node/ vendor;
++
++			system {
++				compatible = "android,system";
++				dev = "/dev/block/platform/soc/7824900.sdhci/by-name/system";
++				type = "ext4";
++				mnt_flags = "ro,barrier=1,discard";
++				fsmgr_flags = "wait";
++				status = "okay";
++			};
++		};
++	};
++};
++
++&i2c_3 { /* BLSP1 QUP3 (i2c@78b7000) */
++	status = "okay";
++	/delete-node/ synaptics@4b;
++
++	focaltech@38 {
++		compatible = "focaltech,fts";
++		reg = <0x38>;
++		interrupt-parent = <&tlmm>;
++		interrupts = <65 0x2>;
++		vdd-supply = <&pm8953_l10>;
++		vcc-i2c-supply = <&pm8953_l6>;
++		vcc_i2c-supply = <&pm8953_l6>;
++		vdd_ana-supply = <&vdd_vreg>;
++		pinctrl-names = "pmx_ts_active", "pmx_ts_suspend", "pmx_ts_release";
++		pinctrl-0 = <&ts_int_active &ts_reset_active>;
++		pinctrl-1 = <&ts_int_suspend &ts_reset_suspend>;
++		pinctrl-2 = <&ts_release>;
++		focaltech,name = "fts_ts";
++		focaltech,reset-gpio = <&tlmm 64 0>;
++		focaltech,irq-gpio = <&tlmm 65 0x2008>;
++		focaltech,display-coords = <0 0 1080 1920>;
++		focaltech,max-touch-number = <10>;
++		/* Physical capacitive keys intentionally omitted (disabled) for bring-up */
++	};
++};
++
++/* Disable QRD reference NFC node that conflicts with tlmm 16 */
++&i2c_5 {
++	status = "disabled";
++};
++
++&spmi_bus {
++	qcom,pm8953@0 {
++		/delete-node/ qcom,pm8953_typec@bf00;
++	};
++
++	qcom,pmi8950@2 {
++		qpnp_smbcharger: qcom,qpnp-smbcharger {
++			status = "okay";
++			qcom,iterm-ma = <100>;
++			qcom,float-voltage-mv = <4400>;
++			qcom,resume-delta-mv = <200>;
++			qcom,chg-inhibit-fg;
++			qcom,rparasitic-uohm = <100000>;
++			qcom,thermal-mitigation = <3000 2500 2000 1500 1000 500 0>;
++			qcom,fastchg-current-comp = <1200>;
++			qcom,fastchg-current-ma = <2900>;
++			qcom,float-voltage-comp = <0>;
++			qcom,force-aicl-rerun;
++			qcom,aicl-rerun-period-s = <180>;
++			qcom,autoadjust-vfloat;
++			qcom,charge-unknown-battery;
++			qcom,chg-led-sw-controls;
++			qcom,usbid-switch = <&tlmm 59 0>;
++			qcom,battery-data = <&qrd_batterydata>;
++			/delete-property/ qcom,external-typec;
++			/delete-property/ qcom,typec-psy-name;
++		};
++
++		qcom_fg: qcom,fg {
++			status = "okay";
++			qcom,resume-soc = <98>;
++			qcom,fg-iterm-ma = <250>;
++			qcom,fg-chg-iterm-ma = <200>;
++			qcom,fg-cutoff-voltage-mv = <3450>;
++			qcom,cycle-counter-en;
++			qcom,capacity-learning-on;
++			qcom,capacity-learning-feedback;
++			qcom,fg-cc-cv-threshold-mv = <4390>;
++			qcom,ext-sense-type;
++			qcom,thermal-coefficients = [c5 86 be 50 d1 37];
++			qcom,battery-data = <&qrd_batterydata>;
++			qcom,cold-bat-decidegc = <10>;
++			qcom,cool-bat-decidegc = <90>;
++			qcom,warm-bat-decidegc = <430>;
++			qcom,hot-bat-decidegc = <480>;
++			qcom,bad-battery-detection-enable;
++			qcom,hold-soc-while-full;
++			qcom,fg-therm-delay-us = <3000>;
++			qcom,cold-hot-jeita-hysteresis = <20 20>;
++			qcom,fg-vbat-estimate-diff-mv = <200>;
++			qcom,fg-delta-soc = <1>;
++		};
++	};
++};
+diff --git a/arch/arm64/boot/dts/qcom/qk1505/msm8953-qk1505.dtsi b/arch/arm64/boot/dts/qcom/qk1505/msm8953-qk1505.dtsi
+new file mode 100644
+index 000000000000..876ccb923103
+--- /dev/null
++++ b/arch/arm64/boot/dts/qcom/qk1505/msm8953-qk1505.dtsi
+@@ -0,0 +1,7 @@
++/*
++ * 360 N4S Snapdragon (QK1505) board includes
++ */
++
++#include "msm8953-audio-qk1505.dtsi"
++#include "msm8953-general-qk1505.dtsi"
++#include "msm8953-display-qk1505.dtsi"
+diff --git a/arch/arm64/configs/qk1505_defconfig b/arch/arm64/configs/qk1505_defconfig
+new file mode 100644
+index 000000000000..05234e7fdf2a
+--- /dev/null
++++ b/arch/arm64/configs/qk1505_defconfig
+@@ -0,0 +1,703 @@
++CONFIG_LOCALVERSION="-perf"
++# CONFIG_FHANDLE is not set
++CONFIG_AUDIT=y
++# CONFIG_AUDITSYSCALL is not set
++CONFIG_NO_HZ=y
++CONFIG_HIGH_RES_TIMERS=y
++CONFIG_IRQ_TIME_ACCOUNTING=y
++CONFIG_SCHED_DEBUG=y
++CONFIG_SCHED_WALT=y
++CONFIG_TASKSTATS=y
++CONFIG_TASK_DELAY_ACCT=y
++CONFIG_TASK_XACCT=y
++CONFIG_TASK_IO_ACCOUNTING=y
++CONFIG_PSI=y
++CONFIG_RCU_EXPERT=y
++CONFIG_RCU_FAST_NO_HZ=y
++CONFIG_RCU_NOCB_CPU=y
++CONFIG_RCU_NOCB_CPU_ALL=y
++CONFIG_IKCONFIG=y
++CONFIG_IKCONFIG_PROC=y
++CONFIG_LOG_CPU_MAX_BUF_SHIFT=17
++CONFIG_PELT_UTIL_HALFLIFE_16=y
++CONFIG_MEMCG=y
++CONFIG_MEMCG_SWAP=y
++CONFIG_BLK_CGROUP=y
++CONFIG_RT_GROUP_SCHED=y
++CONFIG_CGROUP_FREEZER=y
++CONFIG_CPUSETS=y
++CONFIG_CGROUP_CPUACCT=y
++CONFIG_CGROUP_BPF=y
++CONFIG_SCHED_CORE_CTL=y
++CONFIG_NAMESPACES=y
++CONFIG_OPTIMIZE_INLINING=y
++# CONFIG_UTS_NS is not set
++# CONFIG_PID_NS is not set
++CONFIG_SCHED_AUTOGROUP=y
++CONFIG_SCHED_TUNE=y
++CONFIG_DEFAULT_USE_ENERGY_AWARE=y
++CONFIG_BLK_DEV_INITRD=y
++CONFIG_INITRAMFS_IGNORE_SKIP_FLAG=y
++# CONFIG_RD_BZIP2 is not set
++# CONFIG_RD_LZMA is not set
++# CONFIG_RD_XZ is not set
++# CONFIG_RD_LZO is not set
++# CONFIG_RD_LZ4 is not set
++CONFIG_BPF_SYSCALL=y
++CONFIG_EMBEDDED=y
++# CONFIG_COMPAT_BRK is not set
++CONFIG_PROFILING=y
++CONFIG_CC_STACKPROTECTOR_STRONG=y
++CONFIG_ARCH_MMAP_RND_COMPAT_BITS=16
++CONFIG_MODULES=y
++CONFIG_MODULE_UNLOAD=y
++CONFIG_MODVERSIONS=y
++CONFIG_MODULE_SIG=y
++CONFIG_MODULE_SIG_FORCE=y
++CONFIG_MODULE_SIG_SHA512=y
++# CONFIG_BLK_DEV_BSG is not set
++CONFIG_PARTITION_ADVANCED=y
++# CONFIG_IOSCHED_DEADLINE is not set
++CONFIG_CFQ_GROUP_IOSCHED=y
++CONFIG_IOSCHED_BFQ=y
++CONFIG_BFQ_GROUP_IOSCHED=y
++CONFIG_DEFAULT_BFQ=y
++# CONFIG_ARM64_ERRATUM_826319 is not set
++# CONFIG_ARM64_ERRATUM_827319 is not set
++# CONFIG_ARM64_ERRATUM_824069 is not set
++# CONFIG_ARM64_ERRATUM_819472 is not set
++# CONFIG_ARM64_ERRATUM_832075 is not set
++# CONFIG_ARM64_ERRATUM_1024718 is not set
++# CONFIG_CAVIUM_ERRATUM_22375 is not set
++# CONFIG_CAVIUM_ERRATUM_23154 is not set
++# CONFIG_CAVIUM_ERRATUM_27456 is not set
++# CONFIG_QCOM_QDF2400_ERRATUM_0065 is not set
++CONFIG_SCHED_MC=y
++CONFIG_NR_CPUS=8
++CONFIG_LITTLE_CPU_MASK=240
++CONFIG_BIG_CPU_MASK=15
++CONFIG_PREEMPT=y
++# CONFIG_HZ_100 is not set
++# CONFIG_HZ_250 is not set
++CONFIG_HZ_300=y
++# CONFIG_HZ_1000 is not set
++CONFIG_HZ=300
++CONFIG_CMA=y
++CONFIG_ZSMALLOC=y
++CONFIG_PGTABLE_MAPPING=y
++CONFIG_PROCESS_RECLAIM=y
++CONFIG_SECCOMP=y
++CONFIG_HARDEN_BRANCH_PREDICTOR=y
++CONFIG_PSCI_BP_HARDENING=y
++CONFIG_ARMV8_DEPRECATED=y
++CONFIG_SWP_EMULATION=y
++CONFIG_CP15_BARRIER_EMULATION=y
++CONFIG_SETEND_EMULATION=y
++CONFIG_ARM64_SW_TTBR0_PAN=y
++# CONFIG_ARM64_HW_AFDBM is not set
++# CONFIG_ARM64_PAN is not set
++# CONFIG_ARM64_VHE is not set
++# CONFIG_ARM64_UAO is not set
++CONFIG_RANDOMIZE_BASE=y
++# CONFIG_EFI is not set
++CONFIG_BUILD_ARM64_APPENDED_DTB_IMAGE=y
++# CONFIG_CORE_DUMP_DEFAULT_ELF_HEADERS is not set
++CONFIG_COMPAT=y
++CONFIG_COMPAT_VDSO=y
++CONFIG_SUSPEND_SKIP_SYNC=y
++# CONFIG_PM_AUTOSLEEP is not set
++CONFIG_PM_WAKELOCKS=y
++CONFIG_PM_WAKELOCKS_LIMIT=0
++# CONFIG_PM_WAKELOCKS_GC is not set
++# CONFIG_WQ_POWER_EFFICIENT_DEFAULT is not set
++CONFIG_CPU_IDLE=y
++CONFIG_CPU_FREQ=y
++CONFIG_CPU_FREQ_STAT=y
++CONFIG_CPU_FREQ_GOV_POWERSAVE=y
++CONFIG_CPU_FREQ_GOV_USERSPACE=y
++CONFIG_CPU_FREQ_GOV_ONDEMAND=y
++CONFIG_CPU_FREQ_GOV_CONSERVATIVE=y
++CONFIG_CPU_BOOST=y
++CONFIG_CPU_FREQ_GOV_SCHEDUTIL=y
++CONFIG_CPU_FREQ_MSM=y
++CONFIG_NET=y
++CONFIG_PACKET=y
++CONFIG_UNIX=y
++CONFIG_XFRM_USER=y
++CONFIG_XFRM_INTERFACE=y
++CONFIG_XFRM_STATISTICS=y
++CONFIG_NET_KEY=y
++CONFIG_INET=y
++CONFIG_WIREGUARD=y
++CONFIG_IP_MULTICAST=y
++CONFIG_IP_ADVANCED_ROUTER=y
++CONFIG_IP_MULTIPLE_TABLES=y
++CONFIG_IP_ROUTE_VERBOSE=y
++CONFIG_IP_PNP=y
++CONFIG_IP_PNP_DHCP=y
++CONFIG_NET_IPGRE_DEMUX=y
++CONFIG_NET_IPVTI=y
++CONFIG_INET_AH=y
++CONFIG_INET_ESP=y
++CONFIG_INET_IPCOMP=y
++CONFIG_INET_UDP_DIAG=y
++CONFIG_INET_DIAG_DESTROY=y
++CONFIG_TCP_CONG_ADVANCED=y
++# CONFIG_TCP_CONG_BIC is not set
++CONFIG_TCP_CONG_WESTWOOD=y
++# CONFIG_TCP_CONG_HTCP is not set
++CONFIG_TCP_CONG_BBR=y
++CONFIG_DEFAULT_BBR=y
++CONFIG_IPV6_ROUTER_PREF=y
++CONFIG_IPV6_ROUTE_INFO=y
++CONFIG_IPV6_OPTIMISTIC_DAD=y
++CONFIG_INET6_AH=y
++CONFIG_INET6_ESP=y
++CONFIG_INET6_IPCOMP=y
++CONFIG_IPV6_MIP6=y
++CONFIG_IPV6_VTI=y
++CONFIG_IPV6_MULTIPLE_TABLES=y
++CONFIG_IPV6_SUBTREES=y
++CONFIG_NETFILTER=y
++CONFIG_BRIDGE_NETFILTER=y
++CONFIG_NF_CONNTRACK=y
++CONFIG_NF_CONNTRACK_SECMARK=y
++CONFIG_NF_CONNTRACK_EVENTS=y
++CONFIG_NF_CT_PROTO_DCCP=y
++CONFIG_NF_CT_PROTO_SCTP=y
++CONFIG_NF_CT_PROTO_UDPLITE=y
++CONFIG_NF_CONNTRACK_AMANDA=y
++CONFIG_NF_CONNTRACK_FTP=y
++CONFIG_NF_CONNTRACK_H323=y
++CONFIG_NF_CONNTRACK_IRC=y
++CONFIG_NF_CONNTRACK_NETBIOS_NS=y
++CONFIG_NF_CONNTRACK_PPTP=y
++CONFIG_NF_CONNTRACK_SANE=y
++CONFIG_NF_CONNTRACK_TFTP=y
++CONFIG_NF_CT_NETLINK=y
++CONFIG_NETFILTER_XT_TARGET_CLASSIFY=y
++CONFIG_NETFILTER_XT_TARGET_CONNMARK=y
++CONFIG_NETFILTER_XT_TARGET_CONNSECMARK=y
++CONFIG_NETFILTER_XT_TARGET_IDLETIMER=y
++CONFIG_NETFILTER_XT_TARGET_HARDIDLETIMER=y
++CONFIG_NETFILTER_XT_TARGET_LOG=y
++CONFIG_NETFILTER_XT_TARGET_MARK=y
++CONFIG_NETFILTER_XT_TARGET_NFLOG=y
++CONFIG_NETFILTER_XT_TARGET_NFQUEUE=y
++CONFIG_NETFILTER_XT_TARGET_NOTRACK=y
++CONFIG_NETFILTER_XT_TARGET_TEE=y
++CONFIG_NETFILTER_XT_TARGET_TPROXY=y
++CONFIG_NETFILTER_XT_TARGET_TRACE=y
++CONFIG_NETFILTER_XT_TARGET_SECMARK=y
++CONFIG_NETFILTER_XT_TARGET_TCPMSS=y
++CONFIG_NETFILTER_XT_MATCH_BPF=y
++CONFIG_NETFILTER_XT_MATCH_COMMENT=y
++CONFIG_NETFILTER_XT_MATCH_CONNLIMIT=y
++CONFIG_NETFILTER_XT_MATCH_CONNMARK=y
++CONFIG_NETFILTER_XT_MATCH_CONNTRACK=y
++CONFIG_NETFILTER_XT_MATCH_DSCP=y
++CONFIG_NETFILTER_XT_MATCH_ESP=y
++CONFIG_NETFILTER_XT_MATCH_HASHLIMIT=y
++CONFIG_NETFILTER_XT_MATCH_HELPER=y
++CONFIG_NETFILTER_XT_MATCH_IPRANGE=y
++# CONFIG_NETFILTER_XT_MATCH_L2TP is not set
++CONFIG_NETFILTER_XT_MATCH_LENGTH=y
++CONFIG_NETFILTER_XT_MATCH_LIMIT=y
++CONFIG_NETFILTER_XT_MATCH_MAC=y
++CONFIG_NETFILTER_XT_MATCH_MARK=y
++CONFIG_NETFILTER_XT_MATCH_MULTIPORT=y
++CONFIG_NETFILTER_XT_MATCH_OWNER=y
++CONFIG_NETFILTER_XT_MATCH_POLICY=y
++CONFIG_NETFILTER_XT_MATCH_PKTTYPE=y
++CONFIG_NETFILTER_XT_MATCH_QUOTA=y
++CONFIG_NETFILTER_XT_MATCH_QUOTA2=y
++CONFIG_NETFILTER_XT_MATCH_SOCKET=y
++CONFIG_NETFILTER_XT_MATCH_STATE=y
++CONFIG_NETFILTER_XT_MATCH_STATISTIC=y
++CONFIG_NETFILTER_XT_MATCH_STRING=y
++CONFIG_NETFILTER_XT_MATCH_TIME=y
++CONFIG_NETFILTER_XT_MATCH_U32=y
++CONFIG_NF_CONNTRACK_IPV4=y
++CONFIG_IP_NF_IPTABLES=y
++CONFIG_IP_NF_MATCH_AH=y
++CONFIG_IP_NF_MATCH_ECN=y
++CONFIG_IP_NF_MATCH_RPFILTER=y
++CONFIG_IP_NF_MATCH_TTL=y
++CONFIG_IP_NF_FILTER=y
++CONFIG_IP_NF_TARGET_REJECT=y
++CONFIG_IP_NF_NAT=y
++CONFIG_IP_NF_TARGET_MASQUERADE=y
++CONFIG_IP_NF_TARGET_NETMAP=y
++CONFIG_IP_NF_TARGET_REDIRECT=y
++CONFIG_IP_NF_MANGLE=y
++CONFIG_IP_NF_RAW=y
++CONFIG_IP_NF_SECURITY=y
++CONFIG_IP_NF_ARPTABLES=y
++CONFIG_IP_NF_ARPFILTER=y
++CONFIG_IP_NF_ARP_MANGLE=y
++CONFIG_NF_CONNTRACK_IPV6=y
++CONFIG_IP6_NF_IPTABLES=y
++CONFIG_IP6_NF_MATCH_RPFILTER=y
++CONFIG_IP6_NF_FILTER=y
++CONFIG_IP6_NF_TARGET_REJECT=y
++CONFIG_IP6_NF_MANGLE=y
++CONFIG_IP6_NF_RAW=y
++CONFIG_BRIDGE_NF_EBTABLES=y
++CONFIG_BRIDGE_EBT_BROUTE=y
++CONFIG_L2TP=y
++CONFIG_L2TP_V3=y
++CONFIG_L2TP_IP=y
++CONFIG_L2TP_ETH=y
++CONFIG_BRIDGE=y
++CONFIG_NET_SCHED=y
++CONFIG_NET_SCH_HTB=y
++CONFIG_NET_SCH_PRIO=y
++CONFIG_NET_SCH_FQ_CODEL=y
++CONFIG_NET_SCH_INGRESS=y
++CONFIG_NET_SCH_DEFAULT=y
++CONFIG_DEFAULT_FQ_CODEL=y
++CONFIG_NET_CLS_FW=y
++CONFIG_NET_CLS_U32=y
++CONFIG_CLS_U32_MARK=y
++CONFIG_NET_CLS_FLOW=y
++CONFIG_NET_CLS_BPF=y
++CONFIG_NET_EMATCH=y
++CONFIG_NET_EMATCH_CMP=y
++CONFIG_NET_EMATCH_NBYTE=y
++CONFIG_NET_EMATCH_U32=y
++CONFIG_NET_EMATCH_META=y
++CONFIG_NET_EMATCH_TEXT=y
++CONFIG_NET_CLS_ACT=y
++CONFIG_RMNET_DATA=y
++CONFIG_RMNET_DATA_FC=y
++CONFIG_BT=y
++# CONFIG_BT_BREDR is not set
++# CONFIG_BT_LE is not set
++CONFIG_MSM_BT_POWER=y
++CONFIG_CFG80211=y
++CONFIG_CFG80211_CERTIFICATION_ONUS=y
++CONFIG_CFG80211_REG_CELLULAR_HINTS=y
++CONFIG_CFG80211_INTERNAL_REGDB=y
++# CONFIG_CFG80211_CRDA_SUPPORT is not set
++CONFIG_RFKILL=y
++CONFIG_IPC_ROUTER=y
++CONFIG_IPC_ROUTER_SECURITY=y
++CONFIG_FW_LOADER_USER_HELPER_FALLBACK=y
++CONFIG_DMA_CMA=y
++CONFIG_ZRAM=y
++CONFIG_ZRAM_DEDUP=y
++CONFIG_ZRAM_DEFAULT_COMP_ALGORITHM="lz4"
++CONFIG_BLK_DEV_LOOP=y
++CONFIG_BLK_DEV_LOOP_MIN_COUNT=16
++CONFIG_BLK_DEV_RAM=y
++CONFIG_BLK_DEV_RAM_SIZE=8192
++CONFIG_HDCP_QSEECOM=y
++CONFIG_QSEECOM=y
++CONFIG_UID_SYS_STATS=y
++CONFIG_SCSI=y
++CONFIG_BLK_DEV_SD=y
++CONFIG_CHR_DEV_SG=y
++CONFIG_CHR_DEV_SCH=y
++CONFIG_SCSI_CONSTANTS=y
++CONFIG_SCSI_LOGGING=y
++CONFIG_SCSI_SCAN_ASYNC=y
++CONFIG_MD=y
++CONFIG_BLK_DEV_DM=y
++CONFIG_DM_CRYPT=y
++CONFIG_DM_REQ_CRYPT=y
++CONFIG_DM_DEFAULT_KEY=y
++CONFIG_DM_UEVENT=y
++CONFIG_DM_VERITY=y
++CONFIG_DM_VERITY_FEC=y
++CONFIG_DM_VERITY_HASH_PREFETCH_MIN_SIZE_128=y
++CONFIG_DM_BOW=y
++CONFIG_NETDEVICES=y
++CONFIG_DUMMY=y
++CONFIG_TUN=y
++# CONFIG_NET_VENDOR_AMAZON is not set
++# CONFIG_NET_CADENCE is not set
++# CONFIG_NET_VENDOR_HISILICON is not set
++# CONFIG_NET_VENDOR_MARVELL is not set
++# CONFIG_NET_VENDOR_NETRONOME is not set
++# CONFIG_NET_VENDOR_ROCKER is not set
++# CONFIG_NET_VENDOR_SYNOPSYS is not set
++CONFIG_PPP=y
++CONFIG_PPP_BSDCOMP=y
++CONFIG_PPP_DEFLATE=y
++CONFIG_PPP_FILTER=y
++CONFIG_PPP_MPPE=y
++CONFIG_PPP_MULTILINK=y
++CONFIG_PPPOE=y
++CONFIG_PPTP=y
++CONFIG_PPPOL2TP=y
++CONFIG_PPPOLAC=y
++CONFIG_PPPOPNS=y
++CONFIG_PPP_ASYNC=y
++CONFIG_PPP_SYNC_TTY=y
++CONFIG_USB_RTL8152=y
++CONFIG_USB_USBNET=y
++# CONFIG_WLAN_VENDOR_ADMTEK is not set
++# CONFIG_WLAN_VENDOR_ATH is not set
++# CONFIG_WLAN_VENDOR_ATMEL is not set
++# CONFIG_WLAN_VENDOR_BROADCOM is not set
++# CONFIG_WLAN_VENDOR_CISCO is not set
++# CONFIG_WLAN_VENDOR_INTEL is not set
++# CONFIG_WLAN_VENDOR_INTERSIL is not set
++# CONFIG_WLAN_VENDOR_MARVELL is not set
++# CONFIG_WLAN_VENDOR_MEDIATEK is not set
++# CONFIG_WLAN_VENDOR_RALINK is not set
++# CONFIG_WLAN_VENDOR_REALTEK is not set
++# CONFIG_WLAN_VENDOR_RSI is not set
++# CONFIG_WLAN_VENDOR_ST is not set
++# CONFIG_WLAN_VENDOR_TI is not set
++# CONFIG_WLAN_VENDOR_ZYDAS is not set
++CONFIG_WCNSS_MEM_PRE_ALLOC=y
++CONFIG_CLD_LL_CORE=y
++CONFIG_INPUT_EVDEV=y
++CONFIG_KEYBOARD_GPIO=y
++# CONFIG_INPUT_MOUSE is not set
++CONFIG_INPUT_JOYSTICK=y
++CONFIG_JOYSTICK_XPAD=y
++CONFIG_JOYSTICK_XPAD_FF=y
++CONFIG_JOYSTICK_XPAD_LEDS=y
++CONFIG_INPUT_TOUCHSCREEN=y
++# CONFIG_TOUCHSCREEN_SYNAPTICS_DSX_v26 is not set
++# CONFIG_TOUCHSCREEN_SYNAPTICS_DSX is not set
++CONFIG_INPUT_MISC=y
++# CONFIG_INPUT_HBTP_INPUT is not set
++CONFIG_INPUT_QPNP_POWER_ON=y
++CONFIG_INPUT_QTI_HAPTICS=y
++CONFIG_INPUT_UINPUT=y
++# CONFIG_SERIO_SERPORT is not set
++# CONFIG_VT is not set
++# CONFIG_LEGACY_PTYS is not set
++# CONFIG_DEVMEM is not set
++# CONFIG_DEVKMEM is not set
++CONFIG_SERIAL_MSM_HS=y
++CONFIG_SERIAL_MSM_SMD=y
++CONFIG_HW_RANDOM=y
++CONFIG_HW_RANDOM_MSM_LEGACY=y
++CONFIG_MSM_SMD_PKT=y
++# CONFIG_RANDOM_TRUST_BOOTLOADER is not set
++CONFIG_MSM_ADSPRPC=y
++CONFIG_I2C_CHARDEV=y
++CONFIG_I2C_MSM_V2=y
++CONFIG_SPI=y
++CONFIG_SPI_QUP=y
++CONFIG_SLIMBUS_MSM_NGD=y
++CONFIG_SPMI=y
++CONFIG_PINCTRL_MSM8953=y
++CONFIG_PINCTRL_QCOM_SPMI_PMIC=y
++CONFIG_GPIOLIB=y
++CONFIG_GPIO_SYSFS=y
++CONFIG_GPIO_QPNP_PIN=y
++CONFIG_POWER_RESET_QCOM=y
++CONFIG_QCOM_PRESERVE_MEM=y
++CONFIG_QPNP_FG=y
++CONFIG_QPNP_SMBCHARGER=y
++CONFIG_QPNP_QG=y
++CONFIG_MSM_APM=y
++CONFIG_SENSORS_QPNP_ADC_VOLTAGE=y
++CONFIG_THERMAL=y
++CONFIG_MSM_BCL_PERIPHERAL_CTL_LEGACY=y
++CONFIG_THERMAL_WRITABLE_TRIPS=y
++CONFIG_THERMAL_GOV_USER_SPACE=y
++CONFIG_THERMAL_GOV_LOW_LIMITS=y
++CONFIG_CPU_THERMAL=y
++CONFIG_DEVFREQ_THERMAL=y
++CONFIG_THERMAL_QPNP=y
++CONFIG_THERMAL_QPNP_ADC_TM=y
++CONFIG_THERMAL_TSENS=y
++CONFIG_QTI_VIRTUAL_SENSOR=y
++CONFIG_QTI_QMI_COOLING_DEVICE=y
++CONFIG_REGULATOR_COOLING_DEVICE=y
++CONFIG_QTI_BCL_PMIC5=y
++CONFIG_QTI_BCL_SOC_DRIVER=y
++CONFIG_MFD_I2C_PMIC=y
++CONFIG_MFD_SPMI_PMIC=y
++CONFIG_MFD_SYSCON=y
++CONFIG_REGULATOR=y
++CONFIG_REGULATOR_FIXED_VOLTAGE=y
++CONFIG_REGULATOR_CPR=y
++CONFIG_REGULATOR_CPR4_APSS=y
++CONFIG_REGULATOR_CPRH_KBSS=y
++CONFIG_REGULATOR_MEM_ACC=y
++CONFIG_REGULATOR_MSM_GFX_LDO=y
++CONFIG_REGULATOR_QPNP_LABIBB=y
++CONFIG_REGULATOR_QPNP_LCDB=y
++CONFIG_REGULATOR_QPNP=y
++CONFIG_REGULATOR_RPM_SMD=y
++CONFIG_REGULATOR_SPM=y
++CONFIG_REGULATOR_STUB=y
++CONFIG_MEDIA_SUPPORT=y
++CONFIG_MEDIA_CAMERA_SUPPORT=y
++CONFIG_MEDIA_DIGITAL_TV_SUPPORT=y
++CONFIG_MEDIA_RC_SUPPORT=y
++CONFIG_MEDIA_CONTROLLER=y
++CONFIG_VIDEO_V4L2_SUBDEV_API=y
++CONFIG_LIRC=y
++# CONFIG_IR_MCE_KBD_DECODER is not set
++CONFIG_RC_DEVICES=y
++CONFIG_V4L_PLATFORM_DRIVERS=y
++CONFIG_MSMB_CAMERA=y
++CONFIG_MSMB_CAMERA_LEGACY=y
++CONFIG_MSM_CAMERA_SENSOR=y
++CONFIG_MSM_CPP=y
++CONFIG_MSM_CCI=y
++CONFIG_MSM_CSI20_HEADER=y
++CONFIG_MSM_CSI22_HEADER=y
++CONFIG_MSM_CSI30_HEADER=y
++CONFIG_MSM_CSI31_HEADER=y
++CONFIG_MSM_CSIPHY=y
++CONFIG_MSM_CSID=y
++CONFIG_MSM_EEPROM=y
++CONFIG_MSM_ISPIF=y
++CONFIG_MSM_V4L2_VIDEO_OVERLAY_DEVICE=y
++CONFIG_MSMB_JPEG=y
++CONFIG_MSM_FD=y
++CONFIG_MSM_VIDC_3X_V4L2=y
++CONFIG_MSM_VIDC_3X_GOVERNORS=y
++CONFIG_MSM_SDE_ROTATOR=y
++CONFIG_RADIO_IRIS=y
++CONFIG_RADIO_IRIS_TRANSPORT=y
++CONFIG_QCOM_KGSL=y
++CONFIG_FB=y
++CONFIG_FB_MSM=y
++CONFIG_FB_MSM_MDSS=y
++CONFIG_FB_MSM_MDSS_WRITEBACK=y
++CONFIG_FB_MSM_MDSS_DSI_CTRL_STATUS=y
++CONFIG_FB_MSM_MDSS_KCAL_CTRL=y
++CONFIG_BACKLIGHT_LCD_SUPPORT=y
++# CONFIG_LCD_CLASS_DEVICE is not set
++# CONFIG_BACKLIGHT_CLASS_DEVICE is not set
++CONFIG_SOUND=y
++CONFIG_SND=y
++CONFIG_SND_DYNAMIC_MINORS=y
++CONFIG_SND_USB_AUDIO=y
++CONFIG_SND_SOC=y
++CONFIG_UHID=y
++CONFIG_HID_APPLE=y
++CONFIG_HID_ELECOM=y
++CONFIG_HID_MAGICMOUSE=y
++CONFIG_HID_MICROSOFT=y
++CONFIG_HID_MULTITOUCH=y
++CONFIG_HID_SONY=y
++CONFIG_USB_HIDDEV=y
++CONFIG_USB_ANNOUNCE_NEW_DEVICES=y
++CONFIG_USB_MON=y
++CONFIG_USB_XHCI_HCD=y
++CONFIG_USB_EHCI_HCD=y
++CONFIG_USB_EHCI_MSM=y
++CONFIG_USB_EHCI_HCD_PLATFORM=y
++CONFIG_USB_ACM=y
++CONFIG_USB_STORAGE=y
++CONFIG_USB_STORAGE_DATAFAB=y
++CONFIG_USB_STORAGE_FREECOM=y
++CONFIG_USB_STORAGE_ISD200=y
++CONFIG_USB_STORAGE_USBAT=y
++CONFIG_USB_STORAGE_SDDR09=y
++CONFIG_USB_STORAGE_SDDR55=y
++CONFIG_USB_STORAGE_JUMPSHOT=y
++CONFIG_USB_STORAGE_ALAUDA=y
++CONFIG_USB_STORAGE_ONETOUCH=y
++CONFIG_USB_STORAGE_KARMA=y
++CONFIG_USB_STORAGE_CYPRESS_ATACB=y
++CONFIG_USB_DWC3=y
++CONFIG_USB_DWC3_MSM=y
++CONFIG_USB_SERIAL=y
++CONFIG_USB_EHSET_TEST_FIXTURE=y
++CONFIG_USB_LINK_LAYER_TEST=y
++CONFIG_NOP_USB_XCEIV=y
++CONFIG_DUAL_ROLE_USB_INTF=y
++CONFIG_USB_MSM_SSPHY_QMP=y
++CONFIG_MSM_QUSB_PHY=y
++CONFIG_USB_GADGET=y
++CONFIG_USB_GADGET_VBUS_DRAW=500
++CONFIG_USB_CI13XXX_MSM=y
++CONFIG_USB_CONFIGFS=y
++CONFIG_USB_CONFIGFS_SERIAL=y
++CONFIG_USB_CONFIGFS_NCM=y
++CONFIG_USB_CONFIGFS_QCRNDIS=y
++CONFIG_USB_CONFIGFS_RNDIS=y
++CONFIG_USB_CONFIGFS_RMNET_BAM=y
++CONFIG_USB_CONFIGFS_MASS_STORAGE=y
++CONFIG_USB_CONFIGFS_F_FS=y
++CONFIG_USB_CONFIGFS_F_MTP=y
++CONFIG_USB_CONFIGFS_F_PTP=y
++CONFIG_USB_CONFIGFS_F_ACC=y
++CONFIG_USB_CONFIGFS_F_AUDIO_SRC=y
++CONFIG_USB_CONFIGFS_UEVENT=y
++CONFIG_USB_CONFIGFS_F_MIDI=y
++CONFIG_USB_CONFIGFS_F_HID=y
++CONFIG_USB_CONFIGFS_F_DIAG=y
++CONFIG_USB_CONFIGFS_F_CDEV=y
++CONFIG_USB_CONFIGFS_F_CCID=y
++CONFIG_USB_CONFIGFS_F_QDSS=y
++CONFIG_USB_CONFIGFS_F_UVC=y
++CONFIG_MMC=y
++# CONFIG_MMC_PERF_PROFILING is not set
++# CONFIG_PWRSEQ_EMMC is not set
++# CONFIG_PWRSEQ_SIMPLE is not set
++CONFIG_MMC_PARANOID_SD_INIT=y
++CONFIG_MMC_CLKGATE=y
++CONFIG_MMC_BLOCK_MINORS=32
++CONFIG_MMC_BLOCK_DEFERRED_RESUME=y
++CONFIG_MMC_SDHCI=y
++CONFIG_MMC_SDHCI_PLTFM=y
++CONFIG_MMC_SDHCI_MSM=y
++CONFIG_MMC_CQ_HCI=y
++CONFIG_LEDS_QPNP=y
++CONFIG_LEDS_QPNP_FLASH=y
++CONFIG_LEDS_QPNP_WLED=y
++CONFIG_LEDS_AW2013=y
++CONFIG_LEDS_TRIGGERS=y
++CONFIG_LEDS_TRIGGER_TIMER=y
++CONFIG_RTC_CLASS=y
++CONFIG_RTC_DRV_QPNP=y
++CONFIG_DMADEVICES=y
++CONFIG_QCOM_SPS_DMA=y
++CONFIG_UIO=y
++CONFIG_UIO_MSM_SHAREDMEM=y
++CONFIG_STAGING=y
++CONFIG_ASHMEM=y
++CONFIG_ION=y
++CONFIG_ION_MSM=y
++CONFIG_ALLOC_BUFFERS_IN_4K_CHUNKS=y
++CONFIG_PRONTO_WLAN=y
++CONFIG_IPA=y
++CONFIG_RMNET_IPA=y
++CONFIG_RNDIS_IPA=y
++CONFIG_SPS=y
++CONFIG_SPS_SUPPORT_NDP_BAM=y
++CONFIG_QPNP_COINCELL=y
++CONFIG_QPNP_REVID=y
++CONFIG_USB_BAM=y
++CONFIG_MSM_EXT_DISPLAY=y
++CONFIG_MSM_RMNET_BAM=y
++CONFIG_MSM_MDSS_PLL=y
++CONFIG_REMOTE_SPINLOCK_MSM=y
++CONFIG_ARM_ARCH_TIMER_VCT_ACCESS=y
++CONFIG_MSM_TIMER_LEAP=y
++CONFIG_MAILBOX=y
++CONFIG_ARM_SMMU=y
++CONFIG_QCOM_LAZY_MAPPING=y
++CONFIG_QCOM_RUN_QUEUE_STATS=y
++CONFIG_MSM_SPM=y
++CONFIG_MSM_L2_SPM=y
++CONFIG_QCOM_SCM=y
++CONFIG_MSM_BOOT_STATS=y
++CONFIG_QCOM_WATCHDOG_V2=y
++CONFIG_QPNP_PBS=y
++CONFIG_MSM_RPM_SMD=y
++CONFIG_QCOM_BUS_SCALING=y
++CONFIG_QCOM_SECURE_BUFFER=y
++CONFIG_QCOM_EARLY_RANDOM=y
++CONFIG_MSM_SMEM=y
++CONFIG_MSM_SMD=y
++CONFIG_MSM_TZ_SMMU=y
++CONFIG_MSM_SMP2P=y
++CONFIG_MSM_IPC_ROUTER_SMD_XPRT=y
++CONFIG_MSM_QMI_INTERFACE=y
++CONFIG_MSM_SUBSYSTEM_RESTART=y
++CONFIG_MSM_SYSMON_COMM=y
++CONFIG_MSM_PIL=y
++CONFIG_MSM_PIL_SSR_GENERIC=y
++CONFIG_MSM_PIL_MSS_QDSP6V5=y
++CONFIG_ICNSS=y
++CONFIG_MSM_PERFORMANCE=y
++CONFIG_MSM_EVENT_TIMER=y
++CONFIG_MSM_AVTIMER=y
++CONFIG_MSM_PM=y
++CONFIG_QTI_RPM_STATS_LOG=y
++CONFIG_QCOM_FORCE_WDOG_BITE_ON_PANIC=y
++CONFIG_MEM_SHARE_QMI_SERVICE=y
++CONFIG_MSM_BAM_DMUX=y
++CONFIG_WCNSS_CORE=y
++CONFIG_WCNSS_CORE_PRONTO=y
++CONFIG_WCNSS_REGISTER_DUMP_ON_BITE=y
++CONFIG_BIG_CLUSTER_MIN_FREQ_ADJUST=y
++CONFIG_SERIAL_NUM=y
++CONFIG_QCOM_BIMC_BWMON=y
++CONFIG_DEVFREQ_GOV_QCOM_BW_HWMON=y
++CONFIG_DEVFREQ_SIMPLE_DEV=y
++CONFIG_QCOM_DEVFREQ_DEVBW=y
++CONFIG_SPDM_SCM=y
++CONFIG_DEVFREQ_SPDM=y
++CONFIG_DEVFREQ_BOOST=y
++CONFIG_DEVFREQ_INPUT_BOOST_DURATION_MS=64
++CONFIG_DEVFREQ_WAKE_BOOST_DURATION_MS=500
++CONFIG_DEVFREQ_MSM_CPUBW_BOOST_FREQ=3221
++CONFIG_IIO=y
++CONFIG_PWM=y
++CONFIG_PWM_QPNP=y
++CONFIG_PWM_QTI_LPG=y
++CONFIG_ARM_GIC_V3_ACL=y
++CONFIG_QTI_MPM=y
++CONFIG_ANDROID=y
++CONFIG_ANDROID_BINDER_IPC=y
++CONFIG_NVMEM=y
++CONFIG_NVMEM_SPMI_SDAM=y
++CONFIG_SENSORS_SSC=y
++CONFIG_MSM_TZ_LOG=y
++CONFIG_EXT4_FS=y
++CONFIG_EXT4_FS_SECURITY=y
++CONFIG_EXT4_ENCRYPTION=y
++CONFIG_EXT4_FS_ENCRYPTION=y
++CONFIG_F2FS_FS=y
++CONFIG_F2FS_FS_SECURITY=y
++CONFIG_F2FS_FS_ENCRYPTION=y
++CONFIG_QUOTA=y
++CONFIG_QUOTA_NETLINK_INTERFACE=y
++CONFIG_QFMT_V2=y
++CONFIG_FUSE_FS=y
++CONFIG_OVERLAY_FS=y
++CONFIG_VFAT_FS=y
++CONFIG_EXFAT_FS=y
++CONFIG_TMPFS=y
++CONFIG_TMPFS_POSIX_ACL=y
++# CONFIG_EFIVAR_FS is not set
++CONFIG_SDCARD_FS=y
++CONFIG_PSTORE=y
++CONFIG_PSTORE_CONSOLE=y
++CONFIG_PSTORE_RAM=y
++# CONFIG_NETWORK_FILESYSTEMS is not set
++CONFIG_NLS_CODEPAGE_437=y
++CONFIG_NLS_CODEPAGE_936=y
++CONFIG_NLS_CODEPAGE_950=y
++CONFIG_NLS_ISO8859_1=y
++CONFIG_NLS_UTF8=y
++CONFIG_PRINTK_TIME=y
++CONFIG_DEBUG_INFO=y
++CONFIG_MAGIC_SYSRQ=y
++CONFIG_PANIC_TIMEOUT=5
++# CONFIG_DEBUG_PREEMPT is not set
++CONFIG_CPU_FREQ_SWITCH_PROFILER=y
++CONFIG_PFK=y
++CONFIG_SECURITY_PERF_EVENTS_RESTRICT=y
++CONFIG_SECURITY=y
++CONFIG_HARDENED_USERCOPY=y
++CONFIG_SECURITY_SELINUX=y
++CONFIG_SECURITY_SMACK=y
++CONFIG_CRYPTO_GCM=y
++CONFIG_CRYPTO_XCBC=y
++CONFIG_CRYPTO_MD4=y
++CONFIG_CRYPTO_TWOFISH=y
++CONFIG_CRYPTO_ZSTD=y
++CONFIG_CRYPTO_ANSI_CPRNG=y
++CONFIG_CRYPTO_DEV_QCOM_MSM_QCE=y
++CONFIG_CRYPTO_DEV_QCRYPTO=y
++CONFIG_CRYPTO_DEV_QCEDEV=y
++CONFIG_ARM64_CRYPTO=y
++CONFIG_CRYPTO_SHA1_ARM64_CE=y
++CONFIG_CRYPTO_SHA2_ARM64_CE=y
++CONFIG_CRYPTO_GHASH_ARM64_CE=y
++CONFIG_CRYPTO_AES_ARM64_CE_CCM=y
++CONFIG_CRYPTO_AES_ARM64_CE_BLK=y
++CONFIG_CRYPTO_AES_ARM64_NEON_BLK=y
++CONFIG_CRYPTO_CRC32_ARM64=y
++CONFIG_QMI_ENCDEC=y
++
++# 360 N4S Snapdragon (QK1505)
++CONFIG_MACH_360_QK1505=y
++CONFIG_TOUCHSCREEN_FTS=y
++CONFIG_TOUCHSCREEN_FTS_DIRECTORY="focaltech_touch"
+diff --git a/drivers/input/touchscreen/focaltech_touch/focaltech_config.h b/drivers/input/touchscreen/focaltech_touch/focaltech_config.h
+index de6da22e4308..1ee0f9fe76ec 100644
+--- a/drivers/input/touchscreen/focaltech_touch/focaltech_config.h
++++ b/drivers/input/touchscreen/focaltech_touch/focaltech_config.h
+@@ -85,7 +85,7 @@
+ /*
+  * choose your ic chip type of focaltech
+  */
+-#define FTS_CHIP_TYPE   _FT3267
++#define FTS_CHIP_TYPE   _FT8716
+ 
+ /******************* Enables *********************/
+ /*********** 1 to enable, 0 to disable ***********/
+@@ -121,7 +121,7 @@
+  * Gesture function enable
+  * default: disable
+  */
+-#define FTS_GESTURE_EN                          1
++#define FTS_GESTURE_EN                          0
+ 
+ /*
+  * ESD check & protection
+@@ -176,7 +176,7 @@
+ /*
+  * auto upgrade, please keep enable
+  */
+-#define FTS_AUTO_UPGRADE_EN                     1
++#define FTS_AUTO_UPGRADE_EN                     0
+ 
+ /*
+  * auto upgrade for lcd cfg
+-- 
+2.54.0 (Apple Git-157)
+

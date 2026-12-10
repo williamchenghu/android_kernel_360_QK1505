@@ -1,0 +1,231 @@
+From a46f2b5d1a50a094da254e6a97784e806b8a4d86 Mon Sep 17 00:00:00 2001
+From: Cheng <williamchenghu@users.noreply.github.com>
+Date: Tue, 8 Dec 2026 20:15:59 +0100
+Subject: [PATCH 2/8] arm64: dts: qk1505: restore stock Speed Bin 2 tables and
+ reserved-memory (#1)
+
+* arm64: dts: qk1505: restore stock Speed Bin 2 tables and reserved-memory
+
+Fix early-boot hardware freeze at t=0.417 s (tracked in
+williamchenghu/android_device_360_QK1505#35 and #29):
+
+- Restore stock 7-corner Speed Bin 2 CPU/CCI/CPR4 tables matching
+  dtb_48.dts (max 2.016 GHz CPU / 806.4 MHz CCI; TURBO_L1 915 mV fuse
+  mapped to corner 7 instead of zeelog 2.208 GHz overclock corner 9).
+- Switch qk1505_defconfig default cpufreq governor from implicit
+  PERFORMANCE to SCHEDUTIL, pin single appended QK1505 DTB
+  (qcom/msm8953-qrd-sku3-qk1505), and retain MSM serial earlycon.
+- Add qk1505/msm8953-memory-qk1505.dtsi matching stock dtb_48.dts:
+  other_ext_mem 0x83300000..0x86b00000 (56 MiB no-map) and
+  param_mem@8f400000 (2 MiB fixed reservation).
+- Preserve all hard safety locks (FTS_AUTO_UPGRADE_EN 0,
+  FTS_GESTURE_EN 0, dt_size=0).
+
+Closes williamchenghu/android_device_360_QK1505#35
+
+* arm64: configs: qk1505: drop out-of-scope MSM serial console options
+---
+ .../boot/dts/qcom/msm8953-regulator.dtsi      | 34 +++++++++----------
+ arch/arm64/boot/dts/qcom/msm8953.dtsi         |  8 ++---
+ .../qcom/qk1505/msm8953-memory-qk1505.dtsi    | 20 +++++++++++
+ .../boot/dts/qcom/qk1505/msm8953-qk1505.dtsi  |  1 +
+ arch/arm64/configs/qk1505_defconfig           |  2 ++
+ 5 files changed, 42 insertions(+), 23 deletions(-)
+ create mode 100644 arch/arm64/boot/dts/qcom/qk1505/msm8953-memory-qk1505.dtsi
+
+diff --git a/arch/arm64/boot/dts/qcom/msm8953-regulator.dtsi b/arch/arm64/boot/dts/qcom/msm8953-regulator.dtsi
+index c50640caeeae..31e882fd8ae2 100644
+--- a/arch/arm64/boot/dts/qcom/msm8953-regulator.dtsi
++++ b/arch/arm64/boot/dts/qcom/msm8953-regulator.dtsi
+@@ -407,7 +407,7 @@
+ 				qcom,cpr-fuse-combos = <64>;
+ 				qcom,cpr-speed-bins = <8>;
+ 				qcom,cpr-speed-bin-corners =
+-					<9 0 9 0 0 0 7 9>;
++					<9 0 7 0 0 0 7 9>;
+ 				qcom,cpr-corners =
+ 					/* Speed bin 0 */
+ 					<9 9 9 9 9 9 9 9>,
+@@ -416,7 +416,7 @@
+ 					<0 0 0 0 0 0 0 0>,
+ 
+ 					/* Speed bin 2 */
+-					<9 9 9 9 9 9 9 9>,
++					<7 7 7 7 7 7 7 7>,
+ 
+ 					/* Speed bin 3..5 */
+ 					<0 0 0 0 0 0 0 0>,
+@@ -437,7 +437,7 @@
+ 					<0 0 0 0>,
+ 
+ 					/* Speed bin 2 */
+-					<1 2 4 9>,
++					<1 2 4 7>,
+ 
+ 					/* Speed bin 3..5 */
+ 					<0 0 0 0>,
+@@ -457,7 +457,7 @@
+ 
+ 					/* Speed bin 2 */
+ 					<715000  790000 860000 865000 920000
+-					 990000 1065000 1065000 1065000>,
++					 990000 1065000>,
+ 
+ 					/* Speed bin 6 */
+ 					<715000  790000 860000 865000 920000
+@@ -474,7 +474,7 @@
+ 
+ 					/* Speed bin 2 */
+ 					<500000  500000 500000 500000 500000
+-					 500000  500000 500000 500000>,
++					 500000  500000>,
+ 
+ 					/* Speed bin 6 */
+ 					<500000  500000 500000 500000 500000
+@@ -505,21 +505,21 @@
+ 
+ 					/* Speed bin 2; CPR rev 0..7 */
+ 					 <    0     0     0     0     0
+-					      0     0     0     0>,
++					      0     0>,
+ 					 <50000 50000 50000 50000 50000
+-					  50000 50000 50000 50000>,
++					  50000 50000>,
+ 					 <50000 50000 50000 50000 50000
+-					  50000 50000 50000 50000>,
++					  50000 50000>,
+ 					 <50000 50000 50000 50000 50000
+-					  50000 50000 50000 50000>,
++					  50000 50000>,
+ 					 <50000 50000 50000 50000 50000
+-					  50000 50000 50000 50000>,
++					  50000 50000>,
+ 					 <50000 50000 50000 50000 50000
+-					  50000 50000 50000 50000>,
++					  50000 50000>,
+ 					 <50000 50000 50000 50000 50000
+-					  50000 50000 50000 50000>,
++					  50000 50000>,
+ 					 <50000 50000 50000 50000 50000
+-					  50000 50000 50000 50000>,
++					  50000 50000>,
+ 
+ 					/* Speed bin 6; CPR rev 0..7 */
+ 					 <    0     0     0     0     0
+@@ -566,9 +566,9 @@
+ 
+ 					/* Speed bin 2; misc fuse 0..1 */
+ 					<    0     0     0     0      0
+-					     0     0     0     0>,
++					     0     0>,
+ 					<    0     0 30000     0      0
+-					     0     0     0     0>,
++					     0     0>,
+ 
+ 					/* Speed bin 6; misc fuse 0..1 */
+ 					<    0     0     0     0      0
+@@ -587,7 +587,7 @@
+ 					<1 1 2 2 2 2 2 2 2>,
+ 
+ 					/* Speed bin 2 */
+-					<1 1 2 2 2 2 2 2 2>,
++					<1 1 2 2 2 2 2>,
+ 
+ 					/* Speed bin 6 */
+ 					<1 1 2 2 2 2 2>,
+@@ -604,7 +604,7 @@
+ 					/* Speed bin 2 */
+ 					<652800000 1036800000 1401600000
+ 					1689600000 1804800000 1958400000
+-					2016000000 2150400000 2208000000>,
++					2016000000>,
+ 
+ 					/* Speed bin 6 */
+ 					<652800000 1036800000 1401600000
+diff --git a/arch/arm64/boot/dts/qcom/msm8953.dtsi b/arch/arm64/boot/dts/qcom/msm8953.dtsi
+index 9191a34ab7e6..c430feb700bf 100644
+--- a/arch/arm64/boot/dts/qcom/msm8953.dtsi
++++ b/arch/arm64/boot/dts/qcom/msm8953.dtsi
+@@ -877,9 +877,7 @@
+ 			< 1689600000 4>,
+ 			< 1804800000 5>,
+ 			< 1958400000 6>,
+-			< 2016000000 7>,
+-			< 2150400000 8>,
+-			< 2208000000 9>;
++			< 2016000000 7>;
+ 		qcom,speed2-bin-v0-cci =
+ 			<          0 0>,
+ 			<  261120000 1>,
+@@ -888,9 +886,7 @@
+ 			<  675840000 4>,
+ 			<  721920000 5>,
+ 			<  783360000 6>,
+-			<  806400000 7>,
+-			<  860160000 8>,
+-			<  883200000 9>;
++			<  806400000 7>;
+ 		qcom,speed7-bin-v0-cl =
+ 			<          0 0>,
+ 			<  652800000 1>,
+diff --git a/arch/arm64/boot/dts/qcom/qk1505/msm8953-memory-qk1505.dtsi b/arch/arm64/boot/dts/qcom/qk1505/msm8953-memory-qk1505.dtsi
+new file mode 100644
+index 000000000000..e5c7b88177ad
+--- /dev/null
++++ b/arch/arm64/boot/dts/qcom/qk1505/msm8953-memory-qk1505.dtsi
+@@ -0,0 +1,20 @@
++/*
++ * 360 N4S Snapdragon (QK1505) reserved-memory map matching stock dtb_48.dts:
++ *  - other_ext_mem: 0x83300000..0x86b00000 (56 MiB, no-map) to protect
++ *    TZ/QSEE/XPU firmware regions from Linux buddy/tmpfs allocations
++ *  - param_mem@8f400000: 2 MiB fixed reservation (reserved before dynamic
++ *    venus_region/gpu_region CMA allocations in 0x80000000..0x90000000)
++ */
++
++&other_ext_mem {
++	reg = <0x0 0x83300000 0x0 0x3800000>;
++};
++
++/ {
++	reserved-memory {
++		param_mem: param_mem@8f400000 {
++			reg = <0x0 0x8f400000 0x0 0x200000>;
++			label = "param_mem";
++		};
++	};
++};
+diff --git a/arch/arm64/boot/dts/qcom/qk1505/msm8953-qk1505.dtsi b/arch/arm64/boot/dts/qcom/qk1505/msm8953-qk1505.dtsi
+index 876ccb923103..85b80c74957a 100644
+--- a/arch/arm64/boot/dts/qcom/qk1505/msm8953-qk1505.dtsi
++++ b/arch/arm64/boot/dts/qcom/qk1505/msm8953-qk1505.dtsi
+@@ -2,6 +2,7 @@
+  * 360 N4S Snapdragon (QK1505) board includes
+  */
+ 
++#include "msm8953-memory-qk1505.dtsi"
+ #include "msm8953-audio-qk1505.dtsi"
+ #include "msm8953-general-qk1505.dtsi"
+ #include "msm8953-display-qk1505.dtsi"
+diff --git a/arch/arm64/configs/qk1505_defconfig b/arch/arm64/configs/qk1505_defconfig
+index 05234e7fdf2a..fec9edafe565 100644
+--- a/arch/arm64/configs/qk1505_defconfig
++++ b/arch/arm64/configs/qk1505_defconfig
+@@ -101,6 +101,7 @@ CONFIG_ARM64_SW_TTBR0_PAN=y
+ CONFIG_RANDOMIZE_BASE=y
+ # CONFIG_EFI is not set
+ CONFIG_BUILD_ARM64_APPENDED_DTB_IMAGE=y
++CONFIG_BUILD_ARM64_APPENDED_DTB_IMAGE_NAMES="qcom/msm8953-qrd-sku3-qk1505"
+ # CONFIG_CORE_DUMP_DEFAULT_ELF_HEADERS is not set
+ CONFIG_COMPAT=y
+ CONFIG_COMPAT_VDSO=y
+@@ -113,6 +114,7 @@ CONFIG_PM_WAKELOCKS_LIMIT=0
+ CONFIG_CPU_IDLE=y
+ CONFIG_CPU_FREQ=y
+ CONFIG_CPU_FREQ_STAT=y
++CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y
+ CONFIG_CPU_FREQ_GOV_POWERSAVE=y
+ CONFIG_CPU_FREQ_GOV_USERSPACE=y
+ CONFIG_CPU_FREQ_GOV_ONDEMAND=y
+-- 
+2.54.0 (Apple Git-157)
+

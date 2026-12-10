@@ -1,0 +1,125 @@
+From 97c6365d727c57636b8e5400cf8ed2bffc9b03e9 Mon Sep 17 00:00:00 2001
+From: williamchenghu <williamcheng.hu@gmail.com>
+Date: Thu, 10 Dec 2026 22:40:04 +0100
+Subject: [PATCH 5/8] mdss_dsi: TPG FIFO command path and inherited-controller
+ handling for lk2nd
+
+- mdss_dsi_host.c: route DSI commands through the TPG FIFO on lk2nd
+  boots (writes packets directly into the controller, no DMA mapping);
+  with the SMMU unusable, command DMA fetches of freshly allocated
+  buffers always fail
+- mdss_dsi.c: reset the inherited DSI core once before first panel init
+  (lk2nd hands over a live controller whose command engine is marked
+  busy); keep the panel as-is at CONT_SPLASH_FINISH (lk2nd leaves it
+  initialised and streaming; an off/on round-trip here wedges the cmd
+  engine with no way to wake the panel)
+---
+ drivers/video/fbdev/msm/mdss_dsi.c      | 39 +++++++++++++++++++++++++
+ drivers/video/fbdev/msm/mdss_dsi_host.c | 12 +++++++-
+ 2 files changed, 50 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/video/fbdev/msm/mdss_dsi.c b/drivers/video/fbdev/msm/mdss_dsi.c
+index a97e8c8af943..14b268e2b7fd 100644
+--- a/drivers/video/fbdev/msm/mdss_dsi.c
++++ b/drivers/video/fbdev/msm/mdss_dsi.c
+@@ -12,6 +12,9 @@
+  */
+ 
+ #include <linux/module.h>
++#include <linux/init.h>
++#include <linux/string.h>
++extern char *saved_command_line;
+ #include <linux/interrupt.h>
+ #include <linux/spinlock.h>
+ #include <linux/delay.h>
+@@ -1737,6 +1740,25 @@ static int mdss_dsi_unblank(struct mdss_panel_data *pdata)
+ 	}
+ 
+ 	if (!(ctrl_pdata->ctrl_state & CTRL_STATE_PANEL_INIT)) {
++		/*
++		 * QK1505 lk2nd boot: the bootloader hands over a live DSI
++		 * controller whose command engine is still marked busy, so
++		 * every panel init command fails to transmit. Reset the DSI
++		 * core and re-initialise it once before the first panel init.
++		 */
++		static bool lk2nd_dsi_clean_reset[DSI_CTRL_MAX + 1];
++		if (strstr(saved_command_line, " lk2nd") &&
++				!pdata->panel_info.cont_splash_enabled &&
++				!lk2nd_dsi_clean_reset[ctrl_pdata->ndx]) {
++			pr_info("DIAG lk2nd: clean DSI reset ctrl%d\n",
++				ctrl_pdata->ndx);
++			mdss_dsi_sw_reset(ctrl_pdata, false);
++			mdss_dsi_ctrl_setup(ctrl_pdata);
++			mdss_dsi_controller_cfg(true, pdata);
++			pr_info("DIAG lk2nd: clean DSI reset done\n");
++			lk2nd_dsi_clean_reset[ctrl_pdata->ndx] = true;
++		}
++
+ 		if (!pdata->panel_info.dynamic_switch_pending) {
+ 			ATRACE_BEGIN("dsi_panel_on");
+ 			ret = ctrl_pdata->on(pdata);
+@@ -2783,6 +2805,22 @@ static int mdss_dsi_event_handler(struct mdss_panel_data *pdata,
+ 		rc = mdss_dsi_off(pdata, power_state);
+ 		break;
+ 	case MDSS_EVENT_CONT_SPLASH_FINISH:
++		/*
++		 * QK1505 lk2nd boot: the DSI command DMA cannot fetch
++		 * freshly allocated buffers (the bootloader-era SMMU
++		 * mapping only covers its own splash memory), so any
++		 * panel off/on command round-trip here wedges the cmd
++		 * engine and leaves the panel asleep with no way to wake
++		 * it. lk2nd already leaves the panel initialised and
++		 * streaming; keep that state and only drop the MDP
++		 * active flag so the handoff finishes.
++		 */
++		if (strstr(saved_command_line, " lk2nd")) {
++			pr_info("%s: lk2nd boot: keep panel as-is at splash finish\n",
++				__func__);
++			ctrl_pdata->ctrl_state &= ~CTRL_STATE_MDP_ACTIVE;
++			break;
++		}
+ 		if (ctrl_pdata->off_cmds.link_state == DSI_LP_MODE)
+ 			rc = mdss_dsi_blank(pdata, MDSS_PANEL_POWER_OFF);
+ 		ctrl_pdata->ctrl_state &= ~CTRL_STATE_MDP_ACTIVE;
+@@ -4473,6 +4511,7 @@ int dsi_panel_device_register(struct platform_device *ctrl_pdev,
+ 		ctrl_pdata->mdss_util->panel_intf_status(pinfo->pdest,
+ 		MDSS_PANEL_INTF_DSI) ? true : false;
+ 
++
+ 	pr_info("%s: Continuous splash %s\n", __func__,
+ 		pinfo->cont_splash_enabled ? "enabled" : "disabled");
+ 
+diff --git a/drivers/video/fbdev/msm/mdss_dsi_host.c b/drivers/video/fbdev/msm/mdss_dsi_host.c
+index e74800928fe2..1eb254440b19 100644
+--- a/drivers/video/fbdev/msm/mdss_dsi_host.c
++++ b/drivers/video/fbdev/msm/mdss_dsi_host.c
+@@ -12,6 +12,8 @@
+  */
+ 
+ #include <linux/module.h>
++#include <linux/init.h>
++#include <linux/string.h>
+ #include <linux/interrupt.h>
+ #include <linux/spinlock.h>
+ #include <linux/delay.h>
+@@ -2766,8 +2768,16 @@ int mdss_dsi_cmdlist_commit(struct mdss_dsi_ctrl_pdata *ctrl, int from_mdp)
+ 	 * if secure display session is enabled
+ 	 * and DSI controller version is above 1.3.0,
+ 	 * then send DSI commands using TPG FIFO.
++	 *
++	 * QK1505 lk2nd boot: the 360 TrustZone (Android 6 era) rejects
++	 * SCM_SVC_SMMU_PROGRAM/SMMU_CHANGE_PAGETABLE_FORMAT for the MDP
++	 * unsec context bank, so the SMMU falls back to AARCH32 and its
++	 * TLBSYNC wedges - every DSI command DMA tx then fails. Route DSI
++	 * commands through the TPG FIFO instead, which writes the packet
++	 * directly into the DSI controller and needs no DMA mapping.
+ 	 */
+-	if (mdss_get_sd_client_cnt() && req) {
++	if ((mdss_get_sd_client_cnt() ||
++		strstr(saved_command_line, " lk2nd")) && req) {
+ 		if (ctrl->shared_data->hw_rev >= MDSS_DSI_HW_REV_103) {
+ 			req->flags |= CMD_REQ_DMA_TPG;
+ 		} else {
+-- 
+2.54.0 (Apple Git-157)
+

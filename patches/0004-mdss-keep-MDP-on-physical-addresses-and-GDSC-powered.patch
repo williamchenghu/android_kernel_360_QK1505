@@ -1,0 +1,218 @@
+From f886a34e7be2206f8259f4d0407c5871eb739f06 Mon Sep 17 00:00:00 2001
+From: williamchenghu <williamcheng.hu@gmail.com>
+Date: Thu, 10 Dec 2026 22:40:04 +0100
+Subject: [PATCH 4/8] mdss: keep MDP on physical addresses and GDSC powered on
+ lk2nd boots
+
+The 360 TrustZone (Android 6 era) rejects
+SCM_SVC_SMMU_PROGRAM/SMMU_CHANGE_PAGETABLE_FORMAT for the MDP unsec
+context bank; the AARCH32 fallback wedges the SMMU TLBSYNC and every
+mapped MDP fetch underflows into a ctl-reset panic.
+
+- mdss_mdp.c mdss_iommu_ctrl(): skip the SMMU attach entirely on lk2nd
+  boots; fbcon/overlay then take the sg_phys() path
+- mdss_smmu.c: dma_alloc_coherent returns a physical address with the
+  SMMU unattached, so use it as-is instead of a 0 iova->phys translation
+  (address-zero fetch => underflow + stuck ctl reset); DSI command
+  buffers likewise hand back the physical address
+- mdss_mdp_splash_logo.c: skip the dynamic splash iommu attach
+- mdss_mdp.c footswitch ctrl (splash + regular): dropping the MDSS GDSC
+  fails to halt the VBIF AXI ports (outstanding RGB0 fetches never
+  drain) and the domain comes back with the ctl path stuck in reset;
+  keep it powered for the whole lk2nd session
+---
+ drivers/video/fbdev/msm/mdss_mdp.c            | 58 ++++++++++++++++++-
+ .../video/fbdev/msm/mdss_mdp_splash_logo.c    | 14 +++++
+ drivers/video/fbdev/msm/mdss_smmu.c           | 32 +++++++++-
+ 3 files changed, 99 insertions(+), 5 deletions(-)
+
+diff --git a/drivers/video/fbdev/msm/mdss_mdp.c b/drivers/video/fbdev/msm/mdss_mdp.c
+index 48c32fa171e1..0a9587fdf1aa 100644
+--- a/drivers/video/fbdev/msm/mdss_mdp.c
++++ b/drivers/video/fbdev/msm/mdss_mdp.c
+@@ -1441,10 +1441,26 @@ int mdss_iommu_ctrl(int enable)
+ 
+ 	if (enable) {
+ 		/*
+-		 * delay iommu attach until continuous splash screen has
+-		 * finished handoff, as it may still be working with phys addr
++		 * QK1505 lk2nd boot: the 360 TrustZone rejects the
++		 * SMMU_CHANGE_PAGETABLE_FORMAT SCM call for the MDP unsec
++		 * context bank, the AARCH32 fallback wedges the SMMU TLBSYNC
++		 * and every mapped MDP fetch underflows into a ctl-reset
++		 * panic. Keep the MDP on physical addresses instead: fbcon
++		 * and overlay take the sg_phys() path when iommu_attached
++		 * stays false, and DSI commands already go through the TPG
++		 * FIFO (see mdss_dsi_host.c).
+ 		 */
+-		if (!mdata->iommu_attached && !mdata->handoff_pending) {
++		if (strstr(saved_command_line, " lk2nd")) {
++			if (!mdata->iommu_ref_cnt) {
++				pr_info("lk2nd boot: skipping MDP SMMU attach\n");
++				mdss_bus_rt_bw_vote(true);
++			}
++		} else if (!mdata->iommu_attached && !mdata->handoff_pending) {
++			/*
++			 * delay iommu attach until continuous splash screen
++			 * has finished handoff, as it may still be working
++			 * with phys addr
++			 */
+ 			mdss_bus_rt_bw_vote(true);
+ 			rc = mdss_smmu_attach(mdata);
+ 		}
+@@ -2268,6 +2284,19 @@ void mdss_mdp_footswitch_ctrl_splash(int on)
+ 			mdss_mdp_clk_ctrl(MDP_BLOCK_POWER_ON);
+ 			mdss_bus_bandwidth_ctrl(true);
+ 		} else {
++			/*
++			 * QK1505 lk2nd boot: the bootloader still has the MDP
++			 * fetch pipeline live at this point. Dropping the MDSS
++			 * GDSC here (without halting the VBIF AXI ports) leaves
++			 * the ctl path stuck in reset for the whole session:
++			 * every frame then logs "hw recovery is not complete"
++			 * and the DSI gets no pixels. Keep the domain powered.
++			 */
++			if (strstr(saved_command_line, " lk2nd")) {
++				pr_info("DIAG lk2nd: keep MDSS GDSC at splash off\n");
++				mdata->handoff_pending = false;
++				return;
++			}
+ 			pr_debug("Disable MDP FS for splash.\n");
+ 			mdss_bus_bandwidth_ctrl(false);
+ 			mdss_mdp_clk_ctrl(MDP_BLOCK_POWER_OFF);
+@@ -2879,6 +2908,11 @@ static int mdss_mdp_probe(struct platform_device *pdev)
+ 		goto probe_done;
+ 	}
+ 
++	pr_info("DIAG probe: ctl0 sw_reset=%u ctl_top=0x%x intf2_te=%u\n",
++		readl_relaxed(mdata->mdp_base + 0x2000 + 0x30) & 1,
++		readl_relaxed(mdata->mdp_base + 0x2000),
++		readl_relaxed(mdata->mdp_base + 0x6c000));
++
+ 	rc = mdss_mdp_get_cmdline_config(pdev);
+ 	if (rc) {
+ 		pr_err("Error in panel override:rc=[%d]\n", rc);
+@@ -2943,6 +2977,8 @@ static int mdss_mdp_probe(struct platform_device *pdev)
+ 		MDSS_MDP_REG_DISP_INTF_SEL);
+ 	split_display = readl_relaxed(mdata->mdp_base +
+ 		MDSS_MDP_REG_SPLIT_DISPLAY_EN);
++
++
+ 	mdata->splash_intf_sel = intf_sel;
+ 	mdata->splash_split_disp = split_display;
+ 	if (intf_sel != 0) {
+@@ -5019,6 +5055,22 @@ static void mdss_mdp_footswitch_ctrl(struct mdss_data_type *mdata, int on)
+ 			mdss_mdp_config_cx_voltage(mdata, true);
+ 		mdata->fs_ena = true;
+ 	} else {
++		/*
++		 * QK1505 lk2nd boot: turning the MDSS GDSC off always fails to
++		 * halt the VBIF AXI ports (outstanding RGB0 fetch transactions
++		 * never drain), and the domain comes back up with the ctl path
++		 * stuck in reset - every following frame then reports
++		 * "hw recovery is not complete" and the panel never gets
++		 * pixels. Recovery has no power budget concern here, so keep
++		 * the GDSC (and its AXI ports) powered for the whole session.
++		 */
++		if (strstr(saved_command_line, " lk2nd")) {
++			if (mdata->fs_ena)
++				pr_info("DIAG lk2nd: keep MDSS GDSC powered\n");
++			else
++				pr_info("DIAG lk2nd: MDSS GDSC already off\n");
++			return;
++		}
+ 		if (mdata->fs_ena) {
+ 			pr_debug("Disable MDP FS\n");
+ 			active_cnt = atomic_read(&mdata->active_intf_cnt);
+diff --git a/drivers/video/fbdev/msm/mdss_mdp_splash_logo.c b/drivers/video/fbdev/msm/mdss_mdp_splash_logo.c
+index cf1950198aff..65799e16dc53 100644
+--- a/drivers/video/fbdev/msm/mdss_mdp_splash_logo.c
++++ b/drivers/video/fbdev/msm/mdss_mdp_splash_logo.c
+@@ -15,6 +15,8 @@
+ 
+ #include <linux/errno.h>
+ #include <linux/kernel.h>
++#include <linux/string.h>
++extern char *saved_command_line;
+ #include <linux/kthread.h>
+ #include <linux/memblock.h>
+ #include <linux/bootmem.h>
+@@ -151,6 +153,18 @@ static int mdss_mdp_splash_iommu_attach(struct msm_fb_data_type *mfd)
+ 	struct mdss_data_type *mdata = mdss_mdp_get_mdata();
+ 	int ret;
+ 
++	/*
++	 * QK1505 lk2nd boot: the MDP SMMU is left unattached (the old TZ
++	 * rejects the secure-context attach call), so mapping the splash
++	 * memory into the unattached domain would crash. The MDP fetches
++	 * on physical addresses anyway; skip the dynamic attach.
++	 */
++	if (strstr(saved_command_line, " lk2nd")) {
++		pr_info("%s: lk2nd boot: skip splash iommu attach\n",
++			__func__);
++		return -EPERM;
++	}
++
+ 	/*
+ 	 * iommu dynamic attach for following conditions.
+ 	 * 1. it is still not attached
+diff --git a/drivers/video/fbdev/msm/mdss_smmu.c b/drivers/video/fbdev/msm/mdss_smmu.c
+index a9a878e6bcec..c99a28854041 100644
+--- a/drivers/video/fbdev/msm/mdss_smmu.c
++++ b/drivers/video/fbdev/msm/mdss_smmu.c
+@@ -21,6 +21,9 @@
+ #include <linux/of_address.h>
+ #include <linux/clk/msm-clk.h>
+ #include <linux/module.h>
++#include <linux/init.h>
++#include <linux/string.h>
++extern char *saved_command_line;
+ #include <linux/dma-mapping.h>
+ #include <linux/dma-buf.h>
+ #include <linux/of_platform.h>
+@@ -381,8 +384,19 @@ static int mdss_smmu_dma_alloc_coherent_v2(struct device *dev, size_t size,
+ 		pr_err("dma alloc coherent failed!\n");
+ 		return -ENOMEM;
+ 	}
+-	*phys = iommu_iova_to_phys(mdss_smmu->mmu_mapping->domain,
+-			*iova);
++	if (strstr(saved_command_line, " lk2nd")) {
++		/*
++		 * QK1505 lk2nd boot: the MDP SMMU is left unattached (see
++		 * mdss_mdp.c), so dma_alloc_coherent already returns a
++		 * physical address and the iova->phys translation would
++		 * yield 0, pointing the framebuffer fetch at address zero
++		 * (underflow + stuck ctl reset). Use the address as-is.
++		 */
++		*phys = *iova;
++	} else {
++		*phys = iommu_iova_to_phys(mdss_smmu->mmu_mapping->domain,
++				*iova);
++	}
+ 	return 0;
+ }
+ 
+@@ -466,6 +480,20 @@ static int mdss_smmu_dsi_map_buffer_v2(phys_addr_t phys, unsigned int domain,
+ 		return -EINVAL;
+ 	}
+ 
++	if (strstr(saved_command_line, " lk2nd")) {
++		/*
++		 * QK1505 lk2nd boot: the MDP SMMU is left unattached (see
++		 * mdss_mdp.c), so the DSI command DMA has to run on physical
++		 * addresses. Going through the SMMU device's dma_map_single
++		 * hands the controller an address it cannot resolve, which
++		 * makes every command transfer fail and keeps the panel
++		 * uninitialised. Hand back the physical address of the
++		 * command buffer instead.
++		 */
++		*dma_addr = phys;
++		return 0;
++	}
++
+ 	*dma_addr = dma_map_single(mdss_smmu->dev, cpu_addr, size, dir);
+ 	if (IS_ERR_VALUE(*dma_addr)) {
+ 		pr_err("dma map single failed\n");
+-- 
+2.54.0 (Apple Git-157)
+
