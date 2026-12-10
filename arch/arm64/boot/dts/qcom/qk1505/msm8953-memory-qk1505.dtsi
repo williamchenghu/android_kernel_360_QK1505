@@ -16,5 +16,19 @@
 			reg = <0x0 0x8f400000 0x0 0x200000>;
 			label = "param_mem";
 		};
+
+		/*
+		 * Physically contiguous fb carveout for lk2nd boots: the MDP
+		 * runs SMMU-bypass (old TZ refuses the context-bank attach),
+		 * so the framebuffer must be one physically linear block.
+		 * Shared-dma-pool places it dynamically, same as qseecom_mem.
+		 */
+		fb_contig_mem: fb_contig_region {
+			compatible = "shared-dma-pool";
+			alloc-ranges = <0 0x00000000 0 0xffffffff>;
+			reusable;
+			alignment = <0 0x400000>;
+			size = <0 0x1000000>; /* 16 MiB */
+		};
 	};
 };

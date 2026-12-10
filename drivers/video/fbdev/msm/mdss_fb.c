@@ -26,6 +26,8 @@
 #include <linux/dma-buf.h>
 #include <linux/fb.h>
 #include <linux/init.h>
+#include <linux/string.h>
+extern char *saved_command_line;
 #include <linux/ioport.h>
 #include <linux/kernel.h>
 #include <linux/memory.h>
@@ -2281,8 +2283,21 @@ int mdss_fb_alloc_fb_ion_memory(struct msm_fb_data_type *mfd, size_t fb_size)
 	}
 
 	pr_debug("size for mmap = %zu\n", fb_size);
-	mfd->fb_ion_handle = ion_alloc(mfd->fb_ion_client, fb_size, SZ_4K,
-			ION_HEAP(ION_SYSTEM_HEAP_ID), 0);
+
+	/*
+	 * QK1505 lk2nd boot: the MDP SMMU stays unattached (the old TZ
+	 * rejects the secure-context attach), so the MDP fetches the
+	 * framebuffer over physical addresses. The system heap hands out
+	 * non-contiguous page runs, which turns into horizontal garbage
+	 * once the fetch walks past the first chunk. Allocate from the
+	 * physically contiguous mm carveout instead.
+	 */
+	if (strstr(saved_command_line, " lk2nd"))
+		mfd->fb_ion_handle = ion_alloc(mfd->fb_ion_client, fb_size,
+				SZ_4K, ION_HEAP(26), 0); /* qk1505 fb contig heap */
+	else
+		mfd->fb_ion_handle = ion_alloc(mfd->fb_ion_client, fb_size,
+				SZ_4K, ION_HEAP(ION_SYSTEM_HEAP_ID), 0);
 	if (IS_ERR_OR_NULL(mfd->fb_ion_handle)) {
 		pr_err("unable to alloc fbmem from ion - %ld\n",
 				PTR_ERR(mfd->fb_ion_handle));

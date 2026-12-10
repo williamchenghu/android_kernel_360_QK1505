@@ -21,6 +21,12 @@
 			qcom,ion-heap-type = "SYSTEM";
 		};
 
+		qcom,ion-heap@26 { /* FB CONTIG HEAP (lk2nd) */
+			reg = <26>;
+			memory-region = <&fb_contig_mem>;
+			qcom,ion-heap-type = "DMA";
+		};
+
 		qcom,ion-heap@8 { /* CP_MM HEAP */
 			reg = <8>;
 			memory-region = <&secure_mem>;
