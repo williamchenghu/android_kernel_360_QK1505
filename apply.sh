@@ -40,6 +40,23 @@ readonly CULL_FILES=(
     arch/arm64/boot/dts/qcom/msm8953-qrd-sku3-mido.dts
 )
 
+# Case-duplicate paths in the zeelog baseline (both spellings tracked; they
+# collide on case-insensitive filesystems). See the dirty check below.
+readonly CASE_DUPLICATE_FILES=(
+    " M include/uapi/linux/netfilter/xt_CONNMARK.h"
+    " M include/uapi/linux/netfilter/xt_DSCP.h"
+    " M include/uapi/linux/netfilter/xt_MARK.h"
+    " M include/uapi/linux/netfilter/xt_RATEEST.h"
+    " M include/uapi/linux/netfilter/xt_TCPMSS.h"
+    " M include/uapi/linux/netfilter_ipv4/ipt_ECN.h"
+    " M include/uapi/linux/netfilter_ipv4/ipt_TTL.h"
+    " M include/uapi/linux/netfilter_ipv6/ip6t_HL.h"
+    " M net/netfilter/xt_DSCP.c"
+    " M net/netfilter/xt_HL.c"
+    " M net/netfilter/xt_RATEEST.c"
+    " M net/netfilter/xt_TCPMSS.c"
+)
+
 die() { echo "apply.sh: error: $*" >&2; exit 1; }
 info() { echo ">>> $*"; }
 
@@ -72,11 +89,18 @@ toplevel=$(git rev-parse --show-toplevel)
 [ "$(pwd -P)" = "$(cd "$toplevel" && pwd -P)" ] || die "run from the repo root ($toplevel)"
 
 head_tree=$(git rev-parse "HEAD^{tree}" 2>/dev/null || echo none)
-[ -n "$(git status --porcelain)" ] && die "working tree not clean; run 'repo sync' (or git reset --hard) first"
 if [ "$head_tree" = "$TREE_AFTER_CULL" ]; then
     info "kernel tree already applied (tree $TREE_AFTER_CULL); nothing to do"
     exit 0
 fi
+
+# The zeelog baseline carries 12 case-duplicate path pairs (xt_TCPMSS.c /
+# xt_tcpmss.c, ...) that collide on case-insensitive filesystems (macOS
+# APFS): one file overwrites the other at checkout, and git status reports
+# them modified forever. They are pre-existing baseline noise, not real
+# local edits, so exclude them from the dirty check.
+dirty=$(git status --porcelain | grep -Fvx -f <(printf '%s\n' "${CASE_DUPLICATE_FILES[@]}" | sed 's/^...//') || true)
+[ -n "$dirty" ] && die "working tree not clean (excluding baseline case-duplicates); run 'repo sync' (or git reset --hard) first"
 
 # git needs a committer identity; fall back if the build host has none.
 if ! git config user.email >/dev/null 2>&1; then
