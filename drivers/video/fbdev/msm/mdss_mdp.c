@@ -1441,10 +1441,26 @@ int mdss_iommu_ctrl(int enable)
 
 	if (enable) {
 		/*
-		 * delay iommu attach until continuous splash screen has
-		 * finished handoff, as it may still be working with phys addr
+		 * QK1505 lk2nd boot: the 360 TrustZone rejects the
+		 * SMMU_CHANGE_PAGETABLE_FORMAT SCM call for the MDP unsec
+		 * context bank, the AARCH32 fallback wedges the SMMU TLBSYNC
+		 * and every mapped MDP fetch underflows into a ctl-reset
+		 * panic. Keep the MDP on physical addresses instead: fbcon
+		 * and overlay take the sg_phys() path when iommu_attached
+		 * stays false, and DSI commands already go through the TPG
+		 * FIFO (see mdss_dsi_host.c).
 		 */
-		if (!mdata->iommu_attached && !mdata->handoff_pending) {
+		if (strstr(saved_command_line, " lk2nd")) {
+			if (!mdata->iommu_ref_cnt) {
+				pr_info("lk2nd boot: skipping MDP SMMU attach\n");
+				mdss_bus_rt_bw_vote(true);
+			}
+		} else if (!mdata->iommu_attached && !mdata->handoff_pending) {
+			/*
+			 * delay iommu attach until continuous splash screen
+			 * has finished handoff, as it may still be working
+			 * with phys addr
+			 */
 			mdss_bus_rt_bw_vote(true);
 			rc = mdss_smmu_attach(mdata);
 		}
@@ -2268,6 +2284,19 @@ void mdss_mdp_footswitch_ctrl_splash(int on)
 			mdss_mdp_clk_ctrl(MDP_BLOCK_POWER_ON);
 			mdss_bus_bandwidth_ctrl(true);
 		} else {
+			/*
+			 * QK1505 lk2nd boot: the bootloader still has the MDP
+			 * fetch pipeline live at this point. Dropping the MDSS
+			 * GDSC here (without halting the VBIF AXI ports) leaves
+			 * the ctl path stuck in reset for the whole session:
+			 * every frame then logs "hw recovery is not complete"
+			 * and the DSI gets no pixels. Keep the domain powered.
+			 */
+			if (strstr(saved_command_line, " lk2nd")) {
+				pr_info("DIAG lk2nd: keep MDSS GDSC at splash off\n");
+				mdata->handoff_pending = false;
+				return;
+			}
 			pr_debug("Disable MDP FS for splash.\n");
 			mdss_bus_bandwidth_ctrl(false);
 			mdss_mdp_clk_ctrl(MDP_BLOCK_POWER_OFF);
@@ -2879,6 +2908,11 @@ static int mdss_mdp_probe(struct platform_device *pdev)
 		goto probe_done;
 	}
 
+	pr_info("DIAG probe: ctl0 sw_reset=%u ctl_top=0x%x intf2_te=%u\n",
+		readl_relaxed(mdata->mdp_base + 0x2000 + 0x30) & 1,
+		readl_relaxed(mdata->mdp_base + 0x2000),
+		readl_relaxed(mdata->mdp_base + 0x6c000));
+
 	rc = mdss_mdp_get_cmdline_config(pdev);
 	if (rc) {
 		pr_err("Error in panel override:rc=[%d]\n", rc);
@@ -2943,6 +2977,8 @@ static int mdss_mdp_probe(struct platform_device *pdev)
 		MDSS_MDP_REG_DISP_INTF_SEL);
 	split_display = readl_relaxed(mdata->mdp_base +
 		MDSS_MDP_REG_SPLIT_DISPLAY_EN);
+
+
 	mdata->splash_intf_sel = intf_sel;
 	mdata->splash_split_disp = split_display;
 	if (intf_sel != 0) {
@@ -5019,6 +5055,22 @@ static void mdss_mdp_footswitch_ctrl(struct mdss_data_type *mdata, int on)
 			mdss_mdp_config_cx_voltage(mdata, true);
 		mdata->fs_ena = true;
 	} else {
+		/*
+		 * QK1505 lk2nd boot: turning the MDSS GDSC off always fails to
+		 * halt the VBIF AXI ports (outstanding RGB0 fetch transactions
+		 * never drain), and the domain comes back up with the ctl path
+		 * stuck in reset - every following frame then reports
+		 * "hw recovery is not complete" and the panel never gets
+		 * pixels. Recovery has no power budget concern here, so keep
+		 * the GDSC (and its AXI ports) powered for the whole session.
+		 */
+		if (strstr(saved_command_line, " lk2nd")) {
+			if (mdata->fs_ena)
+				pr_info("DIAG lk2nd: keep MDSS GDSC powered\n");
+			else
+				pr_info("DIAG lk2nd: MDSS GDSC already off\n");
+			return;
+		}
 		if (mdata->fs_ena) {
 			pr_debug("Disable MDP FS\n");
 			active_cnt = atomic_read(&mdata->active_intf_cnt);

@@ -15,6 +15,8 @@
 
 #include <linux/errno.h>
 #include <linux/kernel.h>
+#include <linux/string.h>
+extern char *saved_command_line;
 #include <linux/kthread.h>
 #include <linux/memblock.h>
 #include <linux/bootmem.h>
@@ -150,6 +152,18 @@ static int mdss_mdp_splash_iommu_attach(struct msm_fb_data_type *mfd)
 	struct mdss_overlay_private *mdp5_data = mfd_to_mdp5_data(mfd);
 	struct mdss_data_type *mdata = mdss_mdp_get_mdata();
 	int ret;
+
+	/*
+	 * QK1505 lk2nd boot: the MDP SMMU is left unattached (the old TZ
+	 * rejects the secure-context attach call), so mapping the splash
+	 * memory into the unattached domain would crash. The MDP fetches
+	 * on physical addresses anyway; skip the dynamic attach.
+	 */
+	if (strstr(saved_command_line, " lk2nd")) {
+		pr_info("%s: lk2nd boot: skip splash iommu attach\n",
+			__func__);
+		return -EPERM;
+	}
 
 	/*
 	 * iommu dynamic attach for following conditions.

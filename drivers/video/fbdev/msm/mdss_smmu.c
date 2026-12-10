@@ -21,6 +21,9 @@
 #include <linux/of_address.h>
 #include <linux/clk/msm-clk.h>
 #include <linux/module.h>
+#include <linux/init.h>
+#include <linux/string.h>
+extern char *saved_command_line;
 #include <linux/dma-mapping.h>
 #include <linux/dma-buf.h>
 #include <linux/of_platform.h>
@@ -381,8 +384,19 @@ static int mdss_smmu_dma_alloc_coherent_v2(struct device *dev, size_t size,
 		pr_err("dma alloc coherent failed!\n");
 		return -ENOMEM;
 	}
-	*phys = iommu_iova_to_phys(mdss_smmu->mmu_mapping->domain,
-			*iova);
+	if (strstr(saved_command_line, " lk2nd")) {
+		/*
+		 * QK1505 lk2nd boot: the MDP SMMU is left unattached (see
+		 * mdss_mdp.c), so dma_alloc_coherent already returns a
+		 * physical address and the iova->phys translation would
+		 * yield 0, pointing the framebuffer fetch at address zero
+		 * (underflow + stuck ctl reset). Use the address as-is.
+		 */
+		*phys = *iova;
+	} else {
+		*phys = iommu_iova_to_phys(mdss_smmu->mmu_mapping->domain,
+				*iova);
+	}
 	return 0;
 }
 
@@ -464,6 +478,20 @@ static int mdss_smmu_dsi_map_buffer_v2(phys_addr_t phys, unsigned int domain,
 	if (!mdss_smmu) {
 		pr_err("not able to get smmu context\n");
 		return -EINVAL;
+	}
+
+	if (strstr(saved_command_line, " lk2nd")) {
+		/*
+		 * QK1505 lk2nd boot: the MDP SMMU is left unattached (see
+		 * mdss_mdp.c), so the DSI command DMA has to run on physical
+		 * addresses. Going through the SMMU device's dma_map_single
+		 * hands the controller an address it cannot resolve, which
+		 * makes every command transfer fail and keeps the panel
+		 * uninitialised. Hand back the physical address of the
+		 * command buffer instead.
+		 */
+		*dma_addr = phys;
+		return 0;
 	}
 
 	*dma_addr = dma_map_single(mdss_smmu->dev, cpu_addr, size, dir);
