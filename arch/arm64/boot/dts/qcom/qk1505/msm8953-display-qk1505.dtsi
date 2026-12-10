@@ -34,8 +34,15 @@
 	qcom,platform-reset-gpio = <&tlmm 61 0>;
 };
 
-&pm8953_pwm {
+/*
+ * Stock dtb_48.dts: the panel PWM source is the PMI8950 LPG (pwm@b000,
+ * channel 1), routed out via DTEST1 to PM8953 MPP4. Enable it with the
+ * same dtest routing; pm8953_pwm @bc00 stays disabled as in stock.
+ */
+&pmi8950_pwm {
 	status = "okay";
+	qcom,dtest-line = <1>;
+	qcom,dtest-output = <1>;
 };
 
 &pm8953_vadc {
@@ -53,7 +60,13 @@
 		output-high;
 		drive-strength = <2>;
 		power-source = <0>;
-		qcom,dtest = <1>; /* DTEST1 / LPG PWM */
+		/*
+		 * Stock dtb_48.dts programs MPP4 src-sel=5, i.e. DTEST2 in
+		 * the selector encoding (4=DTEST1..7=DTEST4). The PMI8950 LPG
+		 * PWM reaches the backlight only through DTEST2 on this board;
+		 * DTEST1 leaves the pin silent.
+		 */
+		qcom,dtest = <2>; /* DTEST2, matches stock src-sel=5 */
 		bias-disable = <0>;
 		status = "okay";
 	};

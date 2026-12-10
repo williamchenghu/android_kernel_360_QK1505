@@ -94,8 +94,14 @@
 		qcom,mdss-dsi-mdp-trigger = "none";
 		qcom,mdss-dsi-bl-pmic-control-type = "bl_ctrl_pwm";
 		qcom,mdss-dsi-bl-pmic-pwm-frequency = <100>;
-		qcom,mdss-dsi-bl-pmic-bank-select = <0>;
-		qcom,mdss-dsi-pwm-gpio = <&pm8953_mpps 4 0>;
+		/*
+		 * Stock dtb_48.dts chain: PMI8950 pwm@b000 (LPG ch1) drives
+		 * DTEST1; PM8953 MPP4 (qcom,dtest = <1>) follows DTEST1 out to
+		 * the panel BKLT line. bl-pwm-pmi makes the panel driver take
+		 * the of_pwm_get() path bound to &pmi8950_pwm below.
+		 */
+		qcom,mdss-dsi-bl-pwm-pmi;
+		pwms = <&pmi8950_pwm 0 10000000>;
 		qcom,panel-supply-entries = <&dsi_panel_pwr_supply>;
 		qcom,mdss-dsi-reset-sequence = <1 5>, <0 10>, <1 10>;
 		qcom,mdss-pan-physical-width-dimension = <68>;
