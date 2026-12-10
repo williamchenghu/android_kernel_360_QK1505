@@ -116,7 +116,7 @@ if ! git config user.email >/dev/null 2>&1; then
 fi
 
 # --- 1. baseline ---------------------------------------------------------
-info "fetching baseline $BASELINE_SHA from $BASELINE_REPO"
+info "fetching baseline $BASELINE_SHA (primary: $BASELINE_REPO)"
 if git fetch --quiet --depth 1 "$BASELINE_REPO" "$BASELINE_SHA" 2>/dev/null; then
     git checkout --quiet --detach FETCH_HEAD
     info "baseline checked out (git fetch)"
