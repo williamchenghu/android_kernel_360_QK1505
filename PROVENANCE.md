@@ -53,8 +53,8 @@ instead of binaries") applies.
 | 0001 | QK1505: Port MSM8953 QRD SKU3 DTS, qk1505_defconfig, and FT8716 safety locks | v1–v13 (PR#1 era, boot-verified from `4035f7417`) |
 | 0002 | arm64: dts: qk1505: restore stock Speed Bin 2 tables and reserved-memory | v13 (PR#1, `recovery-qk1505-bin2-memfix.img`, #29/#35 freeze fixed) |
 | 0003 | dts: qk1505: route panel backlight PWM via PMI8950 LPG DTEST1 → MPP4 DTEST2 | v19 (backlight lit, user-verified) |
-| 0004 | mdss: keep MDP on physical addresses and GDSC powered on lk2nd boots | v2x (PR#2 series) |
-| 0005 | mdss_dsi: TPG FIFO command path and inherited-controller handling | v2x |
+| 0004 | mdss: keep MDP on physical addresses and GDSC powered on lk2nd boots | verified only as part of the PR#2 series end-state (v23/v24); not individually bisected |
+| 0005 | mdss_dsi: TPG FIFO command path and inherited-controller handling | verified only as part of the PR#2 series end-state (v23/v24); not individually bisected |
 | 0006 | dts+mdss_fb: dedicated 16 MiB contiguous fb carveout heap | v23 (`recovery-v23-fbcarve.img`, UI/touch/keys user-verified) |
 | 0007 | dts: qk1505: fix android fstab system dev path | v24 (`recovery-v24-fstab.img`) |
 | 0008 | mdss: lk2nd ctl handoff hardening and register-level diagnostics | v24 |
@@ -63,7 +63,7 @@ Full hardware evidence: #36 (comment `7600832498`).
 
 ## Mido cull (Phase 3)
 
-`apply.sh` deletes 9 xiaomi mido board DTS files before patching:
+`apply.sh` deletes 9 xiaomi mido board DTS files after applying the patch series:
 `arch/arm64/boot/dts/qcom/mido/` (8 `.dtsi`) + `msm8953-qrd-sku3-mido.dts`.
 The issue estimated ~20 candidates; the measured set of board DTS files is 9.
 Other mido-named content (`mido_defconfig`, `vendor/mido_defconfig`,
