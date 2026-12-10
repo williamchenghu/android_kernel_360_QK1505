@@ -77,6 +77,8 @@ if [ -z "${QK1505_APPLY_STAGED:-}" ]; then
     trap 'rm -rf "$stage"' EXIT
     cp "$self_dir/apply.sh" "$stage/apply.sh"
     cp -R "$self_dir/patches" "$stage/patches"
+    cp "$self_dir/PROVENANCE.md" "$stage/PROVENANCE.md"
+    cp "$self_dir/README.md" "$stage/README.md"
     export QK1505_APPLY_STAGED=1
     info "staged applier to $stage"
     exec bash "$stage/apply.sh" "$self_dir"
