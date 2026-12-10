@@ -62,6 +62,9 @@ if [ -z "${QK1505_APPLY_STAGED:-}" ]; then
     exec bash "$stage/apply.sh" "$self_dir"
 fi
 
+# staged instance: this script (and patches/) lives in the staging dir
+stage=$(cd "$(dirname "$0")" && pwd)
+
 repo_dir=${1:?internal: original repo dir}
 cd "$repo_dir" || die "cannot cd to $repo_dir"
 git rev-parse --show-toplevel >/dev/null 2>&1 || die "not a git repository"
