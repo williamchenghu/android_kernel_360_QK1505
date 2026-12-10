@@ -1649,8 +1649,13 @@ int mdss_mdp_pipe_fetch_halt(struct mdss_mdp_pipe *pipe, bool is_recovery)
 
 	if (!is_idle && !in_use) {
 
-		pr_err("%pS: pipe%d is not idle. xin_id=%d\n",
-			__builtin_return_address(0), pipe->num, pipe->xin_id);
+		pr_err("%pS: pipe%d is not idle. xin_id=%d clk_ctrl=0x%x clk_status=0x%x vbif_halt0=0x%x vbif_halt1=0x%x\n",
+			__builtin_return_address(0), pipe->num, pipe->xin_id,
+			readl_relaxed(mdata->mdp_base + pipe->clk_ctrl.reg_off),
+			readl_relaxed(mdata->mdp_base + pipe->clk_status.reg_off),
+			MDSS_VBIF_READ(mdata, MMSS_VBIF_XIN_HALT_CTRL0, is_nrt_vbif),
+			MDSS_VBIF_READ(mdata, MMSS_VBIF_XIN_HALT_CTRL1, is_nrt_vbif));
+
 
 		mutex_lock(&mdata->reg_lock);
 		idle_mask = BIT(pipe->xin_id + 16);

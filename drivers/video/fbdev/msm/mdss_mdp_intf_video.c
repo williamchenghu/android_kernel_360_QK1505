@@ -807,6 +807,7 @@ void mdss_mdp_turn_off_time_engine(struct mdss_mdp_ctl *ctl,
 {
 	struct mdss_mdp_ctl *sctl;
 
+	pr_info("DIAG timegen_off ctl=%d ref=%d\n", ctl->num, ctx->ref_cnt);
 	mdp_video_write(ctx, MDSS_MDP_REG_INTF_TIMING_ENGINE_EN, 0);
 	/* wait for at least one VSYNC for proper TG OFF */
 	msleep(sleep_time);
@@ -939,6 +940,7 @@ static int mdss_mdp_video_stop(struct mdss_mdp_ctl *ctl, int panel_power_state)
 	}
 
 	intfs_num = ctl->intf_num - MDSS_MDP_INTF0;
+	pr_info("DIAG video_stop ctl=%d intf=%d\n", ctl->num, ctl->intf_num);
 	ret = mdss_mdp_video_intfs_stop(ctl, ctl->panel_data, intfs_num);
 	if (IS_ERR_VALUE((unsigned long)ret)) {
 		pr_err("unable to stop video interface: %d\n", ret);
@@ -2218,6 +2220,7 @@ int mdss_mdp_video_start(struct mdss_mdp_ctl *ctl)
 	int intfs_num, ret = 0;
 
 	intfs_num = ctl->intf_num - MDSS_MDP_INTF0;
+	pr_info("DIAG video_start ctl=%d intf=%d\n", ctl->num, ctl->intf_num);
 	ret = mdss_mdp_video_intfs_setup(ctl, ctl->panel_data, intfs_num);
 	if (IS_ERR_VALUE((unsigned long)ret)) {
 		pr_err("unable to set video interface: %d\n", ret);

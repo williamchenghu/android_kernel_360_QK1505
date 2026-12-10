@@ -25,6 +25,8 @@
 #include <soc/qcom/event_timer.h>
 #include "mdss_fb.h"
 #include "mdss_mdp.h"
+static u32 mdss_mdp_poll_ctl_reset_status(struct mdss_mdp_ctl *ctl, u32 cnt);
+void mdss_dsi_controller_cfg(int enable, struct mdss_panel_data *pdata);
 #include "mdss_mdp_trace.h"
 #include "mdss_debug.h"
 
@@ -4191,6 +4193,25 @@ static int mdss_mdp_ctl_start_sub(struct mdss_mdp_ctl *ctl, bool handoff)
 	 * (1) handoff
 	 * (2) continuous splash finished.
 	 */
+	{
+		u32 sr = mdss_mdp_ctl_read(ctl,
+			MDSS_MDP_REG_CTL_SW_RESET) & 1;
+
+		pr_info("DIAG start_pre ctl=%d sw_reset=%u\n", ctl->num, sr);
+		if (sr && strstr(saved_command_line, " lk2nd") &&
+				ctl->panel_data) {
+			/* stop the bootloader's DSI video engine first */
+			mdss_dsi_controller_cfg(0, ctl->panel_data);
+			pr_info("DIAG start_pre after dsi off sw_reset=%u\n",
+				mdss_mdp_ctl_read(ctl,
+				MDSS_MDP_REG_CTL_SW_RESET) & 1);
+			mdss_mdp_ctl_write(ctl,
+				MDSS_MDP_REG_CTL_SW_RESET, 1);
+			pr_info("DIAG start_pre reset poll=%u\n",
+				mdss_mdp_poll_ctl_reset_status(ctl, 320));
+		}
+	}
+
 	if (handoff || !ctl->panel_data->panel_info.cont_splash_enabled) {
 		if (ctl->ops.start_fnc)
 			ret = ctl->ops.start_fnc(ctl);
@@ -4246,7 +4267,9 @@ int mdss_mdp_ctl_start(struct mdss_mdp_ctl *ctl, bool handoff)
 	struct mdss_data_type *mdata = mdss_mdp_get_mdata();
 	int ret = 0;
 
-	pr_debug("ctl_num=%d, power_state=%d\n", ctl->num, ctl->power_state);
+	pr_info("DIAG ctl_start ctl=%d power=%d pending_sw=%d sw_reset=%u\n",
+		ctl->num, ctl->power_state, ctl->pending_mode_switch,
+		mdss_mdp_ctl_read(ctl, MDSS_MDP_REG_CTL_SW_RESET) & 1);
 
 	if (mdss_mdp_ctl_is_power_on_interactive(ctl)
 			&& !(ctl->pending_mode_switch)) {
@@ -4312,7 +4335,8 @@ int mdss_mdp_ctl_stop(struct mdss_mdp_ctl *ctl, int power_state)
 	int ret = 0;
 	struct mdss_data_type *mdata = mdss_mdp_get_mdata();
 
-	pr_debug("ctl_num=%d, power_state=%d\n", ctl->num, ctl->power_state);
+	pr_info("DIAG ctl_stop ctl=%d power=%d\n", ctl->num,
+		ctl->power_state);
 
 	if (!ctl->mfd->panel_reconfig && !mdss_mdp_ctl_is_power_on(ctl)) {
 		pr_debug("%s %d already off!\n", __func__, __LINE__);
@@ -4461,8 +4485,9 @@ void mdss_mdp_check_ctl_reset_status(struct mdss_mdp_ctl *ctl)
 	/* poll for at least ~1 frame */
 	status = mdss_mdp_poll_ctl_reset_status(ctl, 320);
 	if (status) {
-		pr_err("hw recovery is not complete for ctl:%d status:0x%x\n",
-			ctl->num, status);
+		pr_err("hw recovery is not complete for ctl:%d status:0x%x play=%u vsync=%u underrun=%u\n",
+			ctl->num, status, ctl->play_cnt,
+			ctl->vsync_cnt, ctl->underrun_cnt);
 		MDSS_XLOG_TOUT_HANDLER("mdp", "vbif", "vbif_nrt", "dbg_bus",
 			"vbif_dbg_bus", "dsi_dbg_bus", "panic");
 	}
@@ -4487,6 +4512,10 @@ int mdss_mdp_ctl_reset(struct mdss_mdp_ctl *ctl, bool is_recovery)
 	}
 
 	mixer = ctl->mixer_left;
+	pr_info("DIAG ctl_reset ctl=%d recovery=%d caller=%pS play=%u vsync=%u timegen=%d\n",
+		ctl->num, is_recovery, __builtin_return_address(0),
+		ctl->play_cnt, ctl->vsync_cnt,
+		ctl->intf_ctx[MASTER_CTX] ? 1 : 0);
 	mdss_mdp_ctl_write(ctl, MDSS_MDP_REG_CTL_SW_RESET, 1);
 
 	status = mdss_mdp_poll_ctl_reset_status(ctl, 20);
