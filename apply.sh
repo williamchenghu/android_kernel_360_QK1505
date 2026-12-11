@@ -6,7 +6,7 @@
 #
 #   1. fetch the pinned zeelog/mido 4.9.337 baseline (git fetch; git-bundle
 #      fallback from our GitHub Release if zeelog is gone),
-#   2. check it out, git-am the 8-patch QK1505 series,
+#   2. check it out, git-am the 9-patch QK1505 series,
 #   3. cull the xiaomi mido board DTS files,
 #   4. verify the final tree sha against the pin from PROVENANCE.md,
 #   5. restore apply.sh/patches/PROVENANCE.md as untracked files so a
@@ -25,8 +25,8 @@ readonly BASELINE_BUNDLE_SHA256="a1338cb82802a831da90496837dde5c23f3002851fc5ab7
 readonly BASELINE_BUNDLE_REF="refs/tags/qk1505-baseline-snapshot"
 
 # Tree pins (see PROVENANCE.md). Any mismatch aborts the apply.
-readonly TREE_AFTER_PATCHES="f951fe71be73ed0e815f5d1966dfb5637ca32591"
-readonly TREE_AFTER_CULL="50ba6f109d3039e5a4fa831c3b1df3394c5b949b"
+readonly TREE_AFTER_PATCHES="ab690bf92bc067f5b825f4f9f9c5adf52ff18fc3"
+readonly TREE_AFTER_CULL="c7ef27c0e688f1031fd19c9dd44be261ba596e7a"
 
 # xiaomi mido board DTS files carried by the baseline but unused by QK1505.
 # Referenced only by Makefile rules under CONFIG_MACH_XIAOMI_C6, which
@@ -158,11 +158,11 @@ fi
 [ "$(git rev-parse "HEAD^{tree}")" = "$BASELINE_TREE" ] || die "baseline tree mismatch: got $(git rev-parse "HEAD^{tree}"), expected $BASELINE_TREE"
 
 # --- 2. patch series -----------------------------------------------------
-info "applying patch series (8 patches)"
+info "applying patch series (9 patches)"
 git am --quiet "$stage/patches"/*.patch || { git am --abort; die "git am failed"; }
 [ "$(git rev-parse "HEAD^{tree}")" = "$TREE_AFTER_PATCHES" ] \
     || die "post-patch tree mismatch: got $(git rev-parse "HEAD^{tree}"), expected $TREE_AFTER_PATCHES"
-info "post-patch tree verified: $TREE_AFTER_PATCHES (hardware-verified v24 tree)"
+info "post-patch tree verified: $TREE_AFTER_PATCHES (v24 tree + patch 0009: xlog panic_on_err default 0)"
 
 # --- 3. cull mido board files ---------------------------------------------
 info "culling ${#CULL_FILES[@]} xiaomi mido board DTS files"
