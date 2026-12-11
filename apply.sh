@@ -79,13 +79,16 @@ if [ -z "${QK1505_APPLY_STAGED:-}" ]; then
     cp -R "$self_dir/patches" "$stage/patches"
     cp "$self_dir/PROVENANCE.md" "$stage/PROVENANCE.md"
     cp "$self_dir/README.md" "$stage/README.md"
-    export QK1505_APPLY_STAGED=1
     info "staged applier to $stage"
-    exec bash "$stage/apply.sh" "$self_dir"
+    # no exec: the parent must stay alive so its EXIT trap cleans $stage
+    bash "$stage/apply.sh" "$self_dir"
+    exit $?
 fi
 
-# staged instance: this script (and patches/) lives in the staging dir
+# staged instance: this script (and patches/) lives in the staging dir.
+# Clean it up on exit; the parent's trap does not survive into us.
 stage=$(cd "$(dirname "$0")" && pwd)
+trap 'rm -rf "$stage"' EXIT
 
 repo_dir=${1:?internal: original repo dir}
 cd "$repo_dir" || die "cannot cd to $repo_dir"
@@ -102,18 +105,39 @@ fi
 # The zeelog baseline carries 12 case-duplicate path pairs (xt_TCPMSS.c /
 # xt_tcpmss.c, ...) that collide on case-insensitive filesystems (macOS
 # APFS): one file overwrites the other at checkout, and git status reports
+# The zeelog baseline carries 12 case-duplicate path pairs (xt_TCPMSS.c /
+# xt_tcpmss.c, ...) that collide on case-insensitive filesystems (macOS
+# APFS): one file overwrites the other at checkout, and git status reports
 # them modified forever. They are pre-existing baseline noise, not real
-# local edits, so exclude them from the dirty check.
-dirty=$(git status --porcelain --untracked-files=no | grep -Fvx -f <(printf '%s\n' "${CASE_DUPLICATE_FILES[@]}" | sed 's/^...//') || true)
+# local edits, so exclude those exact porcelain records from the dirty
+# check (full ' M <path>' records, so other statuses on the same paths
+# still count as dirty).
+dirty=$(git status --porcelain --untracked-files=no | grep -Fvx -f <(printf '%s\n' "${CASE_DUPLICATE_FILES[@]}") || true)
 [ -n "$dirty" ] && die "working tree not clean (excluding baseline case-duplicates); run 'repo sync' (or git reset --hard) first"
 
-# git needs a committer identity; fall back if the build host has none.
-if ! git config user.email >/dev/null 2>&1; then
+# git am / git commit need a complete identity. Fall back only if the
+# host has neither a usable user.name nor a usable user.email configured
+# (empty values count as missing); if only one is missing, fail loudly
+# rather than half-overriding the host's identity.
+git_name=$(git config user.name || true)
+git_email=$(git config user.email || true)
+if [ -z "${git_name}${git_email}" ]; then
     export GIT_AUTHOR_NAME="${GIT_AUTHOR_NAME:-QK1505 patch-stack}"
     export GIT_AUTHOR_EMAIL="${GIT_AUTHOR_EMAIL:-qk1505@localhost}"
     export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME"
     export GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
 fi
+
+restore_stack() {
+    # After the baseline checkout the tracked stack files are gone from
+    # the worktree; put them back from the stage on ANY exit so a failed
+    # apply never leaves the repo without a runnable apply.sh.
+    cp "$stage/apply.sh" apply.sh 2>/dev/null && chmod +x apply.sh
+    cp -R "$stage/patches" patches 2>/dev/null
+    cp "$stage/PROVENANCE.md" PROVENANCE.md 2>/dev/null
+    cp "$stage/README.md" README.md 2>/dev/null
+}
+trap 'restore_stack; rm -rf "$stage"' EXIT
 
 # --- 1. baseline ---------------------------------------------------------
 info "fetching baseline $BASELINE_SHA (primary: $BASELINE_REPO)"
@@ -148,13 +172,7 @@ git commit -q -m "QK1505: cull xiaomi mido board DTS files (unused by QK1505)"
 
 info "done: QK1505 kernel tree ready (tree $TREE_AFTER_CULL)"
 
-# --- 4. restore the stack files as untracked ------------------------------
-# The baseline checkout above removed apply.sh/patches/PROVENANCE.md from
-# the working tree. Put them back so a bare rerun (the documented flow
-# after every repo sync) works without a fresh clone.
-cp "$stage/apply.sh" apply.sh && chmod +x apply.sh
-cp -R "$stage/patches" patches
-cp "$stage/PROVENANCE.md" PROVENANCE.md
-cp "$stage/README.md" README.md
+# The stack files are restored by the EXIT trap (on success and failure
+# alike), so a bare rerun works without a fresh clone.
 info "restored apply.sh, patches/, PROVENANCE.md, README.md (untracked)"
 info "next: lunch lineage_QK1505-ap2a-userdebug && m"
