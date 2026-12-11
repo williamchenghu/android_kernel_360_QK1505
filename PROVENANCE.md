@@ -8,16 +8,21 @@ series in [`patches/`](patches/). Clone size ~1 MiB instead of ~183 MiB.
 
 | Content | Form in this repo | Count |
 |---|---|---|
-| QK1505 commit series | `patches/0001..0008.patch` (`git format-patch`) | 8 patches |
+| QK1505 commit series | `patches/0001..0009.patch` (`git format-patch`) | 9 patches |
 | Board files (DTS/defconfig) | **inside the patches** — the board files are new in 0001 and modified by 0002/0003/0006/0007, so a separate `dts-qk1505/` copy would fight `git am` and drift from the patches (one fact, one home) | 10 board files |
 | Applier | [`apply.sh`](apply.sh) | 1 script |
 | This provenance record | `PROVENANCE.md` | 1 file |
 
-The 8-patch series is the pre-squash development history of the merged
+Patches 0001–0008 are the pre-squash development history of the merged
 commits `4035f7417251` → `a46f2b5d1a50` → `b1f65b35f193` on the former
 full-tree `lineage-21.0` (display series = pre-squash PR
-williamchenghu/android_kernel_360_QK1505#2). The series' end tree is
-**byte-identical** to the merged, hardware-verified tip.
+williamchenghu/android_kernel_360_QK1505#2); that 8-patch series' end
+tree is **byte-identical** to the merged, hardware-verified v24 tip.
+Patch 0009 (`mdss: default xlog panic_on_err to 0`) post-dates the
+v24 hardware verification: it changes one baseline default so display
+timeouts no longer panic→watchdog-bite the kernel (suspected mechanism
+of the ~4300 s v18 recovery death, #36) ahead of the stability soak;
+runtime re-enable via debugfs `/sys/kernel/debug/mdp/xlog/panic`.
 
 ## Pins
 
@@ -25,8 +30,9 @@ williamchenghu/android_kernel_360_QK1505#2). The series' end tree is
 |---|---|---|
 | Baseline commit | `f530a435324e72c0da8af27244bbc0ea807e7521` | zeelog/mido `mm: Restore vmcscan default swappiness value (60)`, 2024-09-15 |
 | Baseline tree | `d3b2cf957760b1c5fb4ccb7f3f1e30dc74a1109e` | `apply.sh` verifies the checkout before patching |
-| Tree after patches | `f951fe71be73ed0e815f5d1966dfb5637ca32591` | = former full-tree `lineage-21.0` tip `b1f65b35f193` tree; the **hardware-verified v24 tree** |
-| Tree after cull | `50ba6f109d3039e5a4fa831c3b1df3394c5b949b` | end state of `apply.sh`; `CONFIG_MACH_XIAOMI_C6`'s dtb rule would be a no-op anyway — our defconfig never sets it |
+| Tree after 0001–0008 (v24 tree) | `f951fe71be73ed0e815f5d1966dfb5637ca32591` | = former full-tree `lineage-21.0` tip `b1f65b35f193` tree; the **hardware-verified v24 tree** |
+| Tree after patches (incl. 0009) | `ab690bf92bc067f5b825f4f9f9c5adf52ff18fc3` | v24 tree + patch 0009; what `apply.sh` verifies after `git am` |
+| Tree after cull | `c7ef27c0e688f1031fd19c9dd44be261ba596e7a` | end state of `apply.sh`; `CONFIG_MACH_XIAOMI_C6`'s dtb rule would be a no-op anyway — our defconfig never sets it |
 
 ## Baseline sources (in priority order)
 
@@ -58,6 +64,7 @@ instead of binaries") applies.
 | 0006 | dts+mdss_fb: dedicated 16 MiB contiguous fb carveout heap | v23 (`recovery-v23-fbcarve.img`, UI/touch/keys user-verified) |
 | 0007 | dts: qk1505: fix android fstab system dev path | v24 (`recovery-v24-fstab.img`) |
 | 0008 | mdss: lk2nd ctl handoff hardening and register-level diagnostics | v24 |
+| 0009 | mdss: default xlog panic_on_err to 0 (debugfs overridable) | not yet hardware-verified (v25 candidate for the #36 stability soak) |
 
 Full hardware evidence: #36 (comment `7600832498`).
 
@@ -84,4 +91,4 @@ is guarded by `CONFIG_MACH_XIAOMI_C6`, never set by `qk1505_defconfig`.
 - Device repo `local_manifests/qk1505.xml` pins `kernel/360/QK1505` to `lineage-21.0` — unchanged (the patch-stack form lives on the same branch name).
 - `TARGET_KERNEL_SOURCE := kernel/360/QK1505` (`BoardConfig.mk`) — unchanged.
 - Build flow: `repo sync` → `apply.sh` → `lunch lineage_QK1505-ap2a-userdebug` → `m`. `apply.sh` is idempotent; re-run it after every `repo sync`.
-- Issue #38 measured the series as "6 patches"; the actual pre-squash series is 8 (port + speed-bin + 6 display commits). This repo carries the 8.
+- Issue #38 measured the series as "6 patches"; the actual pre-squash series is 8 (port + speed-bin + 6 display commits). This repo carried those 8; patch 0009 (xlog panic default) is a post-v24 addition, so the series is now 9.

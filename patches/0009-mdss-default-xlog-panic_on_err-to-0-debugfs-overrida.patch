@@ -1,0 +1,35 @@
+From 810ed3945173bf694e8b9b122c3ed003cfa55101 Mon Sep 17 00:00:00 2001
+From: williamchenghu <williamcheng.hu@gmail.com>
+Date: Fri, 11 Dec 2026 14:40:15 +0100
+Subject: [PATCH] mdss: default xlog panic_on_err to 0 (debugfs overridable)
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Every MDSS_XLOG_TOUT_HANDLER call site passes "panic", and the baseline
+XLOG_DEFAULT_PANIC 1 made each display timeout panic the kernel; with
+CONFIG_QCOM_FORCE_WDOG_BITE_ON_PANIC=y this becomes a silent watchdog
+reset — the suspected mechanism of the ~4300 s v18 recovery death
+(#36). Default it to 0 for the stability soak; the existing debugfs
+knob /sys/kernel/debug/mdp/xlog/panic re-enables it at runtime when
+diagnosing display faults.
+---
+ drivers/video/fbdev/msm/mdss_debug_xlog.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/video/fbdev/msm/mdss_debug_xlog.c b/drivers/video/fbdev/msm/mdss_debug_xlog.c
+index ac35f9cdc..aa78f9169 100644
+--- a/drivers/video/fbdev/msm/mdss_debug_xlog.c
++++ b/drivers/video/fbdev/msm/mdss_debug_xlog.c
+@@ -28,7 +28,7 @@
+ #define XLOG_DEFAULT_ENABLE 0
+ #endif
+ 
+-#define XLOG_DEFAULT_PANIC 1
++#define XLOG_DEFAULT_PANIC 0
+ #define XLOG_DEFAULT_REGDUMP 0x2 /* dump in RAM */
+ #define XLOG_DEFAULT_DBGBUSDUMP 0x2 /* dump in RAM */
+ #define XLOG_DEFAULT_VBIF_DBGBUSDUMP 0x2 /* dump in RAM */
+-- 
+2.34.1
+
