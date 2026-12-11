@@ -32,7 +32,7 @@ williamchenghu/android_kernel_360_QK1505#2). The series' end tree is
 
 1. **Primary**: `git fetch --depth 1 https://github.com/zeelog/android_kernel_xiaomi_mido f530a4353…`
 2. **Fallback**: git bundle on our own repo — `releases/download/baseline-4.9.337-f530a4353/qk1505-baseline-f530a4353.bundle`
-   (182 MiB, sha256 `95f1df471c40c8e83c67be52b43b94646fa61d533ad36f4943d29d1309ba410b`, ref `refs/tags/qk1505-baseline-snapshot` → tree-identical snapshot commit `8b1765f404e1`) — protects against zeelog (a personal repo) vanishing.
+   (181 MiB, sha256 `a1338cb82802a831da90496837dde5c23f3002851fc5ab703653eb49f7aa1aba`, ref `refs/tags/qk1505-baseline-snapshot` → tree-identical snapshot commit `198d2528854d`) — protects against zeelog (a personal repo) vanishing.
    A bundle, not a tarball: the baseline contains 12 case-duplicate path pairs (`xt_TCPMSS.c`/`xt_tcpmss.c`, …) whose tar extraction **corrupts on case-insensitive filesystems** (macOS APFS), failing the tree pin. `git fetch` from the bundle checks out collision-free.
 
 ## Why image byte-compare is impossible (and what the real invariant is)

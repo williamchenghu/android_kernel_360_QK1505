@@ -21,7 +21,7 @@ readonly BASELINE_REPO="https://github.com/zeelog/android_kernel_xiaomi_mido"
 readonly BASELINE_SHA="f530a435324e72c0da8af27244bbc0ea807e7521"
 readonly BASELINE_TREE="d3b2cf957760b1c5fb4ccb7f3f1e30dc74a1109e"
 readonly BASELINE_BUNDLE_URL="https://github.com/williamchenghu/android_kernel_360_QK1505/releases/download/baseline-4.9.337-f530a4353/qk1505-baseline-f530a4353.bundle"
-readonly BASELINE_BUNDLE_SHA256="95f1df471c40c8e83c67be52b43b94646fa61d533ad36f4943d29d1309ba410b"
+readonly BASELINE_BUNDLE_SHA256="a1338cb82802a831da90496837dde5c23f3002851fc5ab703653eb49f7aa1aba"
 readonly BASELINE_BUNDLE_REF="refs/tags/qk1505-baseline-snapshot"
 
 # Tree pins (see PROVENANCE.md). Any mismatch aborts the apply.
