@@ -28,7 +28,7 @@ this checkout back to patch-stack form). It:
 ## Layout
 
 ```
-patches/0001..0008.patch   our QK1505 series (board files live inside)
+patches/0001..0009.patch   our QK1505 series (board files live inside)
 apply.sh                   baseline fetch → patch → cull → verify
 PROVENANCE.md              pins, baseline sources, hardware-verified lineage
 ```
