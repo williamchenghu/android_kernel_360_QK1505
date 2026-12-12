@@ -21,8 +21,11 @@ tree is **byte-identical** to the merged, hardware-verified v24 tip.
 Patch 0009 (`mdss: default xlog panic_on_err to 0`) post-dates the
 v24 hardware verification: it changes one baseline default so display
 timeouts no longer panic→watchdog-bite the kernel (suspected mechanism
-of the ~4300 s v18 recovery death, #36) ahead of the stability soak;
-runtime re-enable via debugfs `/sys/kernel/debug/mdp/xlog/panic`.
+of the ~4300 s v18 recovery death, #36). Hardware-verified as v25:
+boot-verified plus an 11.3 h overnight soak (0 dropouts, 0 underruns,
+0 display faults — 9.5× past the v18 death point); no display timeout
+occurred during the soak, so the panic path stayed unexercised.
+Runtime re-enable via debugfs `/sys/kernel/debug/mdp/xlog/panic`.
 
 ## Pins
 
@@ -64,9 +67,9 @@ instead of binaries") applies.
 | 0006 | dts+mdss_fb: dedicated 16 MiB contiguous fb carveout heap | v23 (`recovery-v23-fbcarve.img`, UI/touch/keys user-verified) |
 | 0007 | dts: qk1505: fix android fstab system dev path | v24 (`recovery-v24-fstab.img`) |
 | 0008 | mdss: lk2nd ctl handoff hardening and register-level diagnostics | v24 |
-| 0009 | mdss: default xlog panic_on_err to 0 (debugfs overridable) | not yet hardware-verified (v25 candidate for the #36 stability soak) |
+| 0009 | mdss: default xlog panic_on_err to 0 (debugfs overridable) | v25 (`recovery-v25-xlogpanic0.img`, #36): boot-verified + 11.3 h overnight soak, 0 dropouts, 0 underruns, 0 display faults; `panic_on_err=0` confirmed live on hardware |
 
-Full hardware evidence: #36 (comment `7600832498`).
+Full hardware evidence: williamchenghu/android_device_360_QK1505#36 (comments `7600832498` v23/v24; `7642223940` v25 boot + 11.3 h soak).
 
 ## Mido cull (Phase 3)
 
