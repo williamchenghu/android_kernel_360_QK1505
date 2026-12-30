@@ -9,7 +9,7 @@ series in [`patches/`](patches/). Clone size ~1 MiB instead of ~183 MiB.
 | Content | Form in this repo | Count |
 |---|---|---|
 | QK1505 commit series | `patches/0001..0010.patch` (`git format-patch`) | 10 patches |
-| Board files (DTS/defconfig) | **inside the patches** — the board files are new in 0001 and modified by 0002/0003/0006/0007, so a separate `dts-qk1505/` copy would fight `git am` and drift from the patches (one fact, one home) | 10 board files |
+| Board files (DTS/defconfig) | **inside the patches** — the board files are new in 0001 and modified by 0002/0003/0006/0007/0010, so a separate `dts-qk1505/` copy would fight `git am` and drift from the patches (one fact, one home) | 10 board files |
 | Applier | [`apply.sh`](apply.sh) | 1 script |
 | This provenance record | `PROVENANCE.md` | 1 file |
 
@@ -101,4 +101,4 @@ is guarded by `CONFIG_MACH_XIAOMI_C6`, never set by `qk1505_defconfig`.
 - Device repo `local_manifests/qk1505.xml` pins `kernel/360/QK1505` to `lineage-21.0` — unchanged (the patch-stack form lives on the same branch name).
 - `TARGET_KERNEL_SOURCE := kernel/360/QK1505` (`BoardConfig.mk`) — unchanged.
 - Build flow: `repo sync` → `apply.sh` → `lunch lineage_QK1505-ap2a-userdebug` → `m`. `apply.sh` is idempotent; re-run it after every `repo sync`.
-- Issue #38 measured the series as "6 patches"; the actual pre-squash series is 8 (port + speed-bin + 6 display commits). This repo carried those 8; patch 0009 (xlog panic default) is a post-v24 addition, so the series is now 10.
+- Issue #38 measured the series as "6 patches"; the actual pre-squash series is 8 (port + speed-bin + 6 display commits). This repo carried those 8; patches 0009 (xlog panic default) and 0010 (ramoops reservation) are post-v24 additions, so the series is now 10.
