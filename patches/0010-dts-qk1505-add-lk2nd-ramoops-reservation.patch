@@ -1,0 +1,39 @@
+From 83b4b10911a34d13bf175f561dcbcf3f3b90fec8 Mon Sep 17 00:00:00 2001
+From: QK1505 patch-stack <qk1505@localhost>
+Date: Wed, 30 Dec 2026 21:21:08 +0100
+Subject: [PATCH] dts: qk1505: add lk2nd ramoops reservation
+
+---
+ .../dts/qcom/qk1505/msm8953-memory-qk1505.dtsi   | 16 ++++++++++++++++
+ 1 file changed, 16 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/qk1505/msm8953-memory-qk1505.dtsi b/arch/arm64/boot/dts/qcom/qk1505/msm8953-memory-qk1505.dtsi
+index 3e3f18362..134fbcced 100644
+--- a/arch/arm64/boot/dts/qcom/qk1505/msm8953-memory-qk1505.dtsi
++++ b/arch/arm64/boot/dts/qcom/qk1505/msm8953-memory-qk1505.dtsi
+@@ -17,6 +17,22 @@
+ 			label = "param_mem";
+ 		};
+ 
++		/*
++		 * lk2nd skips its automatic ramoops update for downstream
++		 * trees containing /soc/qcom,ion. Reserve the same 512 KiB
++		 * region that `fastboot oem ramoops` reads: the end of the
++		 * MSM8953 scratch window (0xa0100000 + 510 MiB - 512 KiB).
++		 */
++		ramoops@bfe80000 {
++			compatible = "ramoops";
++			reg = <0x0 0xbfe80000 0x0 0x80000>;
++			record-size = <0x2000>;
++			console-size = <0x40000>;
++			ftrace-size = <0>;
++			pmsg-size = <0>;
++			ecc-size = <0>;
++		};
++
+ 		/*
+ 		 * Physically contiguous fb carveout for lk2nd boots: the MDP
+ 		 * runs SMMU-bypass (old TZ refuses the context-bank attach),
+-- 
+2.56.1
+
