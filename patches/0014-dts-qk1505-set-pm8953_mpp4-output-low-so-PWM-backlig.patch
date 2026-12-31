@@ -1,0 +1,34 @@
+From dc4742db872ba83dca96d6bc13832453025cb3ec Mon Sep 17 00:00:00 2001
+From: QK1505 patch-stack <qk1505@localhost>
+Date: Thu, 31 Dec 2026 14:48:01 +0100
+Subject: [PATCH 14/15] dts: qk1505: set pm8953_mpp4 output-low so PWM
+ backlight is non-inverted
+
+In pinctrl-spmi-mpp.c, output-high sets bit 0 (INVERT=1) in PM8953 MPP4
+MODE_CTL (0xa340), inverting the entire PM8953 pwm@bc00 output so the
+brightness slider ran backwards and PWM-disable stayed 100% lit. Stock
+dtb_48.dts uses qcom,invert = <0>.
+
+Switch pm8953_mpp4 to output-low (0xa340 = 0x1a). Hardware-verified on
+QK1505 (#23): brightness slider dims/brightens cleanly and lock screen
+turns the backlight completely pitch-black off.
+---
+ arch/arm64/boot/dts/qcom/qk1505/msm8953-display-qk1505.dtsi | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/qk1505/msm8953-display-qk1505.dtsi b/arch/arm64/boot/dts/qcom/qk1505/msm8953-display-qk1505.dtsi
+index 32068fe11..8fc188565 100644
+--- a/arch/arm64/boot/dts/qcom/qk1505/msm8953-display-qk1505.dtsi
++++ b/arch/arm64/boot/dts/qcom/qk1505/msm8953-display-qk1505.dtsi
+@@ -59,7 +59,7 @@
+ 	pm_mpp4_wled_pwm_ctrl_default: pm8953_mpp4 {
+ 		pins = "mpp4";
+ 		function = "digital";
+-		output-high;
++		output-low;
+ 		drive-strength = <2>;
+ 		power-source = <0>;
+ 		/*
+-- 
+2.56.1
+

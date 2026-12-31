@@ -1,0 +1,211 @@
+From b838f67254a65c24bc30031f54dd63bf9a867a32 Mon Sep 17 00:00:00 2001
+From: QK1505 patch-stack <qk1505@localhost>
+Date: Thu, 31 Dec 2026 14:50:32 +0100
+Subject: [PATCH 15/15] ASoC: qk1505: fix MBHC jack detection and drive 5-pulse
+ external speaker PA
+
+Fix three audio defects blocking internal loudspeaker output on QK1505:
+
+1. Stuck 3.5 mm jack detection (SW_LINEOUT_INSERT / SW_JACK_PHYSICAL_INSERT):
+   Stock 3.18 reads board-rev strap tlmm 128 (qcom,hs_select_switch) and
+   overrides hphl_swh = 1 (NO) when low. Set qcom,msm-mbhc-hphl-swh = <1>
+   and drop the mismatched qcom,cdc-us-euro-gpios / qcom,cdc-us-eu-gpios
+   properties so an empty 3.5 mm jack no longer routes all audio to line-out.
+
+2. Missing Ext Spk DAPM route and pinctrl:
+   Add "Ext Spk", "LINEOUT PA" to qcom,audio-routing (upstream
+   msm-analog-cdc.c only defines this under CONFIG_MACH_XIAOMI_C6) and
+   wire spk_ext_pa_active/suspend pinctrl for tlmm gpio41 via
+   msm_cdc_pinctrl_ext_pa (qcom,cdc-ext-pa-gpios).
+
+3. External K-class single-wire speaker PA (tlmm 41):
+   Configure spk_ext_pa_gpio as output low in is_ext_spk_gpio_support()
+   (previously guarded by CONFIG_MACH_XIAOMI_C6) and drive the exact
+   stock 3.18 pulse sequence in enable_spk_ext_pa(): 40 ms settle after
+   LINEOUT PA power-up, 3 ms LOW reset, 5 rising-edge pulses (2 us high /
+   2 us low, ending high -> Mode 5) with IRQs disabled, and 3 ms settle.
+---
+ .../dts/qcom/qk1505/msm8953-audio-qk1505.dtsi | 55 +++++++++++++++++-
+ techpack/audio/asoc/msm8952.c                 | 58 +++++++++++++------
+ 2 files changed, 93 insertions(+), 20 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/qk1505/msm8953-audio-qk1505.dtsi b/arch/arm64/boot/dts/qcom/qk1505/msm8953-audio-qk1505.dtsi
+index b6aeae225..30db04b33 100644
+--- a/arch/arm64/boot/dts/qcom/qk1505/msm8953-audio-qk1505.dtsi
++++ b/arch/arm64/boot/dts/qcom/qk1505/msm8953-audio-qk1505.dtsi
+@@ -2,16 +2,64 @@
+  * 360 N4S Snapdragon (QK1505) internal cajon_codec audio bindings
+  */
+ 
++&tlmm {
++	spk_ext_pa {
++		spk_ext_pa_active: spk_ext_pa_active {
++			mux {
++				pins = "gpio41";
++				function = "gpio";
++			};
++
++			config {
++				pins = "gpio41";
++				drive-strength = <8>;
++				bias-disable;
++				output-low;
++			};
++		};
++
++		spk_ext_pa_suspend: spk_ext_pa_suspend {
++			mux {
++				pins = "gpio41";
++				function = "gpio";
++			};
++
++			config {
++				pins = "gpio41";
++				drive-strength = <2>;
++				bias-disable;
++				output-low;
++			};
++		};
++	};
++};
++
++&soc {
++	cdc_ext_pa_gpios: msm_cdc_pinctrl_ext_pa {
++		compatible = "qcom,msm-cdc-pinctrl";
++		pinctrl-names = "aud_active", "aud_sleep";
++		pinctrl-0 = <&spk_ext_pa_active>;
++		pinctrl-1 = <&spk_ext_pa_suspend>;
++	};
++};
++
+ &int_codec {
+ 	status = "okay";
+ 	qcom,model = "msm8953-snd-card-mtp";
+ 	qcom,msm-ext-pa = "primary";
+-	qcom,msm-mbhc-hphl-swh = <0>;
++	/*
++	 * Stock 3.18 reads board-rev strap tlmm 128 (qcom,hs_select_switch)
++	 * and overrides hphl_swh = 1 (NO) when low; setting <1> prevents
++	 * stuck SW_LINEOUT_INSERT on empty 3.5 mm jack.
++	 */
++	qcom,msm-mbhc-hphl-swh = <1>;
+ 	qcom,msm-mbhc-gnd-swh = <1>;
+ 	qcom,msm-hs-micbias-type = "external";
+ 	qcom,msm-micbias1-ext-cap;
+ 	qcom,msm-spk-ext-pa = <&tlmm 41 0>;
+-	qcom,cdc-us-euro-gpios = <&tlmm 128 0>;
++	qcom,cdc-ext-pa-gpios = <&cdc_ext_pa_gpios>;
++	/delete-property/ qcom,cdc-us-euro-gpios;
++	/delete-property/ qcom,cdc-us-eu-gpios;
+ 	qcom,audio-routing =
+ 		"RX_BIAS", "MCLK",
+ 		"SPK_RX_BIAS", "MCLK",
+@@ -21,7 +69,8 @@
+ 		"MIC BIAS External", "Secondary Mic",
+ 		"AMIC1", "MIC BIAS External",
+ 		"AMIC2", "MIC BIAS External2",
+-		"AMIC3", "MIC BIAS External";
++		"AMIC3", "MIC BIAS External",
++		"Ext Spk", "LINEOUT PA";
+ 	/delete-property/ asoc-wsa-codec-names;
+ 	/delete-property/ asoc-wsa-codec-prefixes;
+ 	/delete-property/ msm-vdd-wsa-switch-supply;
+diff --git a/techpack/audio/asoc/msm8952.c b/techpack/audio/asoc/msm8952.c
+index 0fe8714c3..c83adfb96 100644
+--- a/techpack/audio/asoc/msm8952.c
++++ b/techpack/audio/asoc/msm8952.c
+@@ -14,6 +14,7 @@
+ #include <linux/clk.h>
+ #include <linux/delay.h>
+ #include <linux/gpio.h>
++#include <linux/irqflags.h>
+ #include <linux/of_gpio.h>
+ #include <linux/platform_device.h>
+ #include <linux/io.h>
+@@ -332,10 +333,10 @@ int is_ext_spk_gpio_support(struct platform_device *pdev,
+ 				__func__, pdata->spk_ext_pa_gpio);
+ 			return -EINVAL;
+ 		}
++		if (devm_gpio_request_one(&pdev->dev, pdata->spk_ext_pa_gpio,
++					  GPIOF_OUT_INIT_LOW, "spk_ext_pa"))
++			gpio_direction_output(pdata->spk_ext_pa_gpio, 0);
+ 	}
+-#ifdef CONFIG_MACH_XIAOMI_C6
+-	gpio_direction_output(pdata->spk_ext_pa_gpio, 0);
+-#endif
+ 	return 0;
+ }
+ 
+@@ -346,7 +347,8 @@ static int enable_spk_ext_pa(struct snd_soc_codec *codec, int enable)
+ #ifdef CONFIG_MACH_XIAOMI_C6
+ 	int pa_mode = EXT_PA_MODE;
+ #else
+-	int ret;
++	int ret, i;
++	unsigned long flags;
+ #endif
+ 
+ 	if (!gpio_is_valid(pdata->spk_ext_pa_gpio)) {
+@@ -368,24 +370,46 @@ static int enable_spk_ext_pa(struct snd_soc_codec *codec, int enable)
+ 			pa_mode--;
+ 		}
+ #else
+-		ret =  msm_cdc_pinctrl_select_active_state(
++		if (pdata->spk_ext_pa_gpio_p) {
++			ret = msm_cdc_pinctrl_select_active_state(
+ 					pdata->spk_ext_pa_gpio_p);
+-		if (ret) {
+-			pr_err("%s: gpio set cannot be de-activated %s\n",
+-					__func__, "ext_spk_gpio");
+-			return ret;
++			if (ret) {
++				pr_err("%s: gpio set cannot be activated %s\n",
++						__func__, "ext_spk_gpio");
++				return ret;
++			}
+ 		}
+-		gpio_set_value_cansleep(pdata->spk_ext_pa_gpio, enable);
++		/*
++		 * QK1505 external K-class speaker PA (tlmm 41): stock 3.18
++		 * settles LINEOUT PA for 40 ms, pulls PA low for 3 ms reset,
++		 * sends 5 rising-edge pulses (2 us high / 2 us low, ending
++		 * high -> Mode 5), then settles 3 ms.
++		 */
++		msleep(40);
++		gpio_direction_output(pdata->spk_ext_pa_gpio, 0);
++		usleep_range(3000, 3200);
++		local_irq_save(flags);
++		for (i = 0; i < 4; i++) {
++			gpio_set_value(pdata->spk_ext_pa_gpio, 1);
++			udelay(2);
++			gpio_set_value(pdata->spk_ext_pa_gpio, 0);
++			udelay(2);
++		}
++		gpio_set_value(pdata->spk_ext_pa_gpio, 1);
++		local_irq_restore(flags);
++		msleep(3);
+ #endif
+ 	} else {
+-		gpio_set_value_cansleep(pdata->spk_ext_pa_gpio, enable);
++		gpio_set_value_cansleep(pdata->spk_ext_pa_gpio, 0);
+ #ifndef CONFIG_MACH_XIAOMI_C6
+-		ret = msm_cdc_pinctrl_select_sleep_state(
+-				pdata->spk_ext_pa_gpio_p);
+-		if (ret) {
+-			pr_err("%s: gpio set cannot be de-activated %s\n",
+-					__func__, "ext_spk_gpio");
+-			return ret;
++		if (pdata->spk_ext_pa_gpio_p) {
++			ret = msm_cdc_pinctrl_select_sleep_state(
++					pdata->spk_ext_pa_gpio_p);
++			if (ret) {
++				pr_err("%s: gpio set cannot be de-activated %s\n",
++						__func__, "ext_spk_gpio");
++				return ret;
++			}
+ 		}
+ #endif
+ 	}
+-- 
+2.56.1
+
