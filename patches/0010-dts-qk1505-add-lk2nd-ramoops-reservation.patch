@@ -1,0 +1,47 @@
+From 2ec9f03c68ba682114c91c82b5cf48c3cf3e596b Mon Sep 17 00:00:00 2001
+From: QK1505 patch-stack <qk1505@localhost>
+Date: Thu, 31 Dec 2026 12:08:12 +0100
+Subject: [PATCH 10/13] dts: qk1505: add lk2nd ramoops reservation
+
+lk2nd skips its automatic ramoops node injection when /soc/qcom,ion is
+present in a downstream DTB. Reserve the matching 512 KiB no-map region
+at 0xbfe80000 (record-size 8 KiB, console-size 256 KiB) so pstore-ram
+persists kernel logs across warm reboots for `fastboot oem ramoops`.
+
+Hardware-verified on QK1505 (#23): captured full 212 KiB normal-boot
+console log via `fastboot oem ramoops console`.
+---
+ .../dts/qcom/qk1505/msm8953-memory-qk1505.dtsi  | 17 +++++++++++++++++
+ 1 file changed, 17 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/qcom/qk1505/msm8953-memory-qk1505.dtsi b/arch/arm64/boot/dts/qcom/qk1505/msm8953-memory-qk1505.dtsi
+index 3e3f18362..40644db03 100644
+--- a/arch/arm64/boot/dts/qcom/qk1505/msm8953-memory-qk1505.dtsi
++++ b/arch/arm64/boot/dts/qcom/qk1505/msm8953-memory-qk1505.dtsi
+@@ -17,6 +17,23 @@
+ 			label = "param_mem";
+ 		};
+ 
++		/*
++		 * lk2nd skips its automatic ramoops update for downstream
++		 * trees containing /soc/qcom,ion. Reserve the same 512 KiB
++		 * region that `fastboot oem ramoops` reads: the end of the
++		 * MSM8953 scratch window (0xa0100000 + 510 MiB - 512 KiB).
++		 */
++		ramoops@bfe80000 {
++			compatible = "ramoops";
++			reg = <0x0 0xbfe80000 0x0 0x80000>;
++			no-map;
++			record-size = <0x2000>;
++			console-size = <0x40000>;
++			ftrace-size = <0>;
++			pmsg-size = <0>;
++			ecc-size = <0>;
++		};
++
+ 		/*
+ 		 * Physically contiguous fb carveout for lk2nd boots: the MDP
+ 		 * runs SMMU-bypass (old TZ refuses the context-bank attach),
+-- 
+2.56.1
+
