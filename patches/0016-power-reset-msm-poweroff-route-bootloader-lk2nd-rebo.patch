@@ -1,0 +1,57 @@
+From 2c52dd2c728c5c004ecdd3e3f4360d1a24a8a4ab Mon Sep 17 00:00:00 2001
+From: QK1505 patch-stack <qk1505@localhost>
+Date: Thu, 31 Dec 2026 16:13:01 +0100
+Subject: [PATCH] power: reset: msm-poweroff: route bootloader/lk2nd reboot to
+ lk2nd 23.1 fastboot
+
+On QK1505, stock Yulong ABOOT reads and clears IMEM restart_reason
+(0x0860065c) while lk2nd 23.1 reads and clears PMIC PON_SOFT_RB_SPARE
+(0x88f[7:2]). Previously, 'adb reboot bootloader' wrote both 0x77665500
+to IMEM and 0x02 to PON_SOFT_RB_SPARE, trapping the device in stock
+Yulong ABOOT (which lacks 'fastboot reboot'/'continue' and risks
+overwriting lk2nd at /boot+0).
+
+Route both 'bootloader' and 'lk2nd' reboot commands to write
+PON_RESTART_REASON_BOOTLOADER (0x02) to PON_SOFT_RB_SPARE and normal
+boot magic (0x77665501) to IMEM so stock ABOOT chainloads /boot (lk2nd)
+and lk2nd 23.1 drops directly into lk2nd fastboot hands-free. Provide
+'aboot' (IMEM 0x77665500 only) as an explicit escape hatch into stock
+Yulong ABOOT.
+
+Hardware-verified on QK1505 (williamchenghu/android_device_360_QK1505#53):
+full hands-free round-trip LineageOS 21 -> adb reboot bootloader ->
+lk2nd 23.1 fastboot -> fastboot reboot -> LineageOS 21.
+---
+ drivers/power/reset/msm-poweroff.c | 14 +++++++++++++-
+ 1 file changed, 13 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/power/reset/msm-poweroff.c b/drivers/power/reset/msm-poweroff.c
+index da89718f3..1c2832f7a 100644
+--- a/drivers/power/reset/msm-poweroff.c
++++ b/drivers/power/reset/msm-poweroff.c
+@@ -325,9 +325,21 @@ static void msm_restart_prepare(const char *cmd)
+ 	}
+ 
+ 	if (cmd != NULL) {
+-		if (!strncmp(cmd, "bootloader", 10)) {
++		if (!strncmp(cmd, "bootloader", 10) ||
++		    !strncmp(cmd, "lk2nd", 5)) {
++			/*
++			 * QK1505: stock Yulong ABOOT reads & clears IMEM
++			 * restart_reason (0x0860065c) while lk2nd 23.1 reads
++			 * PMIC PON_SOFT_RB_SPARE (0x88f[7:2]). Writing normal
++			 * boot magic (0x77665501) to IMEM lets stock ABOOT
++			 * chainload /boot (lk2nd), which then enters lk2nd
++			 * fastboot on PON_RESTART_REASON_BOOTLOADER (0x02).
++			 */
+ 			qpnp_pon_set_restart_reason(
+ 				PON_RESTART_REASON_BOOTLOADER);
++			__raw_writel(0x77665501, restart_reason);
++		} else if (!strncmp(cmd, "aboot", 5)) {
++			/* Explicit escape hatch into stock Yulong ABOOT. */
+ 			__raw_writel(0x77665500, restart_reason);
+ 		} else if (!strncmp(cmd, "recovery", 8)) {
+ 			qpnp_pon_set_restart_reason(
+-- 
+2.56.1
+

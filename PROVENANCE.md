@@ -8,7 +8,7 @@ series in [`patches/`](patches/). Clone size ~1 MiB instead of ~183 MiB.
 
 | Content | Form in this repo | Count |
 |---|---|---|
-| QK1505 commit series | `patches/0001..0015.patch` (`git format-patch`) | 15 patches |
+| QK1505 commit series | `patches/0001..0016.patch` (`git format-patch`) | 16 patches |
 | Board files (DTS/defconfig) | **inside the patches** — the board files are new in 0001 and modified by 0002/0003/0006/0007/0010/0011/0012/0014/0015, so a separate `dts-qk1505/` copy would fight `git am` and drift from the patches (one fact, one home) | 10 board files |
 | Applier | [`apply.sh`](apply.sh) | 1 script |
 | This provenance record | `PROVENANCE.md` | 1 file |
@@ -34,8 +34,8 @@ Runtime re-enable via debugfs `/sys/kernel/debug/mdp/xlog/panic`.
 | Baseline commit | `f530a435324e72c0da8af27244bbc0ea807e7521` | zeelog/mido `mm: Restore vmcscan default swappiness value (60)`, 2024-09-15 |
 | Baseline tree | `d3b2cf957760b1c5fb4ccb7f3f1e30dc74a1109e` | `apply.sh` verifies the checkout before patching |
 | Tree after 0001–0008 (v24 tree) | `f951fe71be73ed0e815f5d1966dfb5637ca32591` | = former full-tree `lineage-21.0` tip `b1f65b35f193` tree; the **hardware-verified v24 tree** |
-| Tree after patches (incl. 0015) | `f68bd5fbcf62a1f5782e7da71803b7c1f4347e4d` | v24 tree + patches 0009–0015; what `apply.sh` verifies after `git am` |
-| Tree after cull | `ee1b5ef53b899618be9256560035e8c006d5a382` | end state of `apply.sh`; `CONFIG_MACH_XIAOMI_C6`'s dtb rule would be a no-op anyway — our defconfig never sets it |
+| Tree after patches (incl. 0016) | `4e3cb017028230d6d555d8ca49c060a4056297fa` | v24 tree + patches 0009–0016; what `apply.sh` verifies after `git am` |
+| Tree after cull | `944ae9f4f1ef01a31504268586bbbe05381e4940` | end state of `apply.sh`; `CONFIG_MACH_XIAOMI_C6`'s dtb rule would be a no-op anyway — our defconfig never sets it |
 
 ## Baseline sources (in priority order)
 
@@ -73,7 +73,8 @@ instead of binaries") applies.
 | 0012 | dts: qk1505: switch panel backlight PWM to PM8953 pwm@bc00 | Hardware-verified on QK1505 (#23, with 0013 + 0014): brightness slider and pitch-black screen-off working |
 | 0013 | spmi: pmic-arb: allow APPS write to PM8953 PWM (PPID 0x1bc) on v2 | Hardware-verified on QK1505 (#23): zero SPMI errors; APPS PWM control working |
 | 0014 | dts: qk1505: set pm8953_mpp4 output-low so PWM backlight is non-inverted | Hardware-verified on QK1505 (#23, `boot-m2a-pwm-v2-signed.img`): non-inverted brightness slider and pitch-black lock screen |
-| 0015 | ASoC: qk1505: fix MBHC jack detection and drive 5-pulse external speaker PA | MBHC jack fix + `Ext Spk ← LINEOUT PA` route hardware-verified on QK1505 (#23); 5-pulse K-class speaker PA + `gpio41` output direction pending kernel rebuild |
+| 0015 | ASoC: qk1505: fix MBHC jack detection and drive 5-pulse external speaker PA | Hardware-verified on QK1505 (#23, `boot-m2a-audio3-signed.img`): ringtones and YouTube play cleanly through internal loudspeaker (3.5 mm headset untested) |
+| 0016 | power: reset: msm-poweroff: route bootloader/lk2nd reboot to lk2nd 23.1 fastboot | Hardware-verified on QK1505 (#53): hands-free round-trip LineageOS 21 → `adb reboot bootloader` → `lk2nd 23.1` fastboot → `fastboot reboot` → LineageOS 21 (verified via 1-instruction equivalent patch; `aboot` escape hatch pending full rebuild) |
 
 Full hardware evidence: williamchenghu/android_device_360_QK1505#36 (comments `7600832498` v23/v24; `7642223940` v25 boot + 11.3 h soak).
 
@@ -100,4 +101,4 @@ is guarded by `CONFIG_MACH_XIAOMI_C6`, never set by `qk1505_defconfig`.
 - Device repo `local_manifests/qk1505.xml` pins `kernel/360/QK1505` to `lineage-21.0` — unchanged (the patch-stack form lives on the same branch name).
 - `TARGET_KERNEL_SOURCE := kernel/360/QK1505` (`BoardConfig.mk`) — unchanged.
 - Build flow: `repo sync` → `apply.sh` → `lunch lineage_QK1505-ap2a-userdebug` → `m`. `apply.sh` is idempotent; re-run it after every `repo sync`.
-- Issue #38 measured the series as "6 patches"; the actual pre-squash series is 8 (port + speed-bin + 6 display commits). This repo carried those 8; patches 0009–0015 are post-v24 additions (xlog panic default, ramoops, 256 MiB CMA ION heap 25 + `CONFIG_CMA_AREAS=16`, PM8953 `pwm@bc00`, SPMI `0x1bc` APPS write allow, MPP4 `output-low` non-inverted PWM, and MBHC + 5-pulse external speaker PA), so the series is now 15.
+- Issue #38 measured the series as "6 patches"; the actual pre-squash series is 8 (port + speed-bin + 6 display commits). This repo carried those 8; patches 0009–0016 are post-v24 additions (xlog panic default, ramoops, 256 MiB CMA ION heap 25 + `CONFIG_CMA_AREAS=16`, PM8953 `pwm@bc00`, SPMI `0x1bc` APPS write allow, MPP4 `output-low` non-inverted PWM, MBHC + 5-pulse external speaker PA, and hands-free `lk2nd 23.1` fastboot reboot routing), so the series is now 16.
