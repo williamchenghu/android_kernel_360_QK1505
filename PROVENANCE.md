@@ -8,8 +8,8 @@ series in [`patches/`](patches/). Clone size ~1 MiB instead of ~183 MiB.
 
 | Content | Form in this repo | Count |
 |---|---|---|
-| QK1505 commit series | `patches/0001..0009.patch` (`git format-patch`) | 9 patches |
-| Board files (DTS/defconfig) | **inside the patches** — the board files are new in 0001 and modified by 0002/0003/0006/0007, so a separate `dts-qk1505/` copy would fight `git am` and drift from the patches (one fact, one home) | 10 board files |
+| QK1505 commit series | `patches/0001..0013.patch` (`git format-patch`) | 13 patches |
+| Board files (DTS/defconfig) | **inside the patches** — the board files are new in 0001 and modified by 0002/0003/0006/0007/0010/0011/0012, so a separate `dts-qk1505/` copy would fight `git am` and drift from the patches (one fact, one home) | 10 board files |
 | Applier | [`apply.sh`](apply.sh) | 1 script |
 | This provenance record | `PROVENANCE.md` | 1 file |
 
@@ -34,8 +34,8 @@ Runtime re-enable via debugfs `/sys/kernel/debug/mdp/xlog/panic`.
 | Baseline commit | `f530a435324e72c0da8af27244bbc0ea807e7521` | zeelog/mido `mm: Restore vmcscan default swappiness value (60)`, 2024-09-15 |
 | Baseline tree | `d3b2cf957760b1c5fb4ccb7f3f1e30dc74a1109e` | `apply.sh` verifies the checkout before patching |
 | Tree after 0001–0008 (v24 tree) | `f951fe71be73ed0e815f5d1966dfb5637ca32591` | = former full-tree `lineage-21.0` tip `b1f65b35f193` tree; the **hardware-verified v24 tree** |
-| Tree after patches (incl. 0009) | `ab690bf92bc067f5b825f4f9f9c5adf52ff18fc3` | v24 tree + patch 0009; what `apply.sh` verifies after `git am` |
-| Tree after cull | `c7ef27c0e688f1031fd19c9dd44be261ba596e7a` | end state of `apply.sh`; `CONFIG_MACH_XIAOMI_C6`'s dtb rule would be a no-op anyway — our defconfig never sets it |
+| Tree after patches (incl. 0013) | `ea6704e5c911fefc7da4df05b39a782f37298f41` | v24 tree + patches 0009–0013; what `apply.sh` verifies after `git am` |
+| Tree after cull | `05bbeb18d24b6503c4854c901facd6e9f64ac3e6` | end state of `apply.sh`; `CONFIG_MACH_XIAOMI_C6`'s dtb rule would be a no-op anyway — our defconfig never sets it |
 
 ## Baseline sources (in priority order)
 
@@ -68,6 +68,10 @@ instead of binaries") applies.
 | 0007 | dts: qk1505: fix android fstab system dev path | v24 (`recovery-v24-fstab.img`) |
 | 0008 | mdss: lk2nd ctl handoff hardening and register-level diagnostics | v24 |
 | 0009 | mdss: default xlog panic_on_err to 0 (debugfs overridable) | v25 (`recovery-v25-xlogpanic0.img`, #36): boot-verified + 11.3 h overnight soak, 0 dropouts, 0 underruns, 0 display faults; `panic_on_err=0` confirmed live on hardware |
+| 0010 | dts: qk1505: add lk2nd ramoops reservation | Hardware-verified on QK1505 (#23): captured full 212 KiB normal-boot console via `fastboot oem ramoops console` |
+| 0011 | dts+defconfig: qk1505: back ION heap 25 with 256 MiB CMA and raise CMA_AREAS | Hardware-verified via DTB patch (#23): Android Setup Wizard, Trebuchet, and Settings render cleanly with zero stripes; `CONFIG_CMA_AREAS=16` pending full kernel rebuild |
+| 0012 | dts: qk1505: switch panel backlight PWM to PM8953 pwm@bc00 | Hardware-verified in `lk2nd` (#23): `0x1bc46=0x00` pitch-black, `0x1bc44=0x03` ~5% dim; full kernel test pending with 0013 |
+| 0013 | spmi: pmic-arb: allow APPS write to PM8953 PWM (PPID 0x1bc) on v2 | Pending full kernel rebuild & Android brightness slider + screen-off test (#23) |
 
 Full hardware evidence: williamchenghu/android_device_360_QK1505#36 (comments `7600832498` v23/v24; `7642223940` v25 boot + 11.3 h soak).
 
@@ -94,4 +98,4 @@ is guarded by `CONFIG_MACH_XIAOMI_C6`, never set by `qk1505_defconfig`.
 - Device repo `local_manifests/qk1505.xml` pins `kernel/360/QK1505` to `lineage-21.0` — unchanged (the patch-stack form lives on the same branch name).
 - `TARGET_KERNEL_SOURCE := kernel/360/QK1505` (`BoardConfig.mk`) — unchanged.
 - Build flow: `repo sync` → `apply.sh` → `lunch lineage_QK1505-ap2a-userdebug` → `m`. `apply.sh` is idempotent; re-run it after every `repo sync`.
-- Issue #38 measured the series as "6 patches"; the actual pre-squash series is 8 (port + speed-bin + 6 display commits). This repo carried those 8; patch 0009 (xlog panic default) is a post-v24 addition, so the series is now 9.
+- Issue #38 measured the series as "6 patches"; the actual pre-squash series is 8 (port + speed-bin + 6 display commits). This repo carried those 8; patches 0009–0013 are post-v24 additions (xlog panic default, ramoops, 256 MiB CMA ION heap 25 + `CONFIG_CMA_AREAS=16`, PM8953 `pwm@bc00`, and SPMI `0x1bc` APPS write allow), so the series is now 13.

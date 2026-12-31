@@ -1,0 +1,38 @@
+From be0233d97f3bb6cb4d912dbdf1aa482daccb95f3 Mon Sep 17 00:00:00 2001
+From: QK1505 patch-stack <qk1505@localhost>
+Date: Thu, 31 Dec 2026 12:08:12 +0100
+Subject: [PATCH 13/13] spmi: pmic-arb: allow APPS write to PM8953 PWM (PPID
+ 0x1bc) on v2
+
+On QK1505 (MSM8953 PMIC arbiter v2, 0x20010000), TrustZone's SPMI
+ownership table marks apid 51 (PPID 0x1bc, PM8953 pwm@bc00) with
+owner=4 even though the hardware allows APPS (EE 0) writes. Stock
+kernel 3.18 had no pmic_arb_mode_v2 software gate, whereas 4.9 rejects
+every backlight write with `impermissible write to peripheral sid:1
+addr:0xbc44` (-ENODEV).
+
+Permit EE 0 writes specifically to sid=1, periph=0xbc while keeping
+strict ownership enforcement for all other peripherals. Hardware-
+verified in lk2nd: writing 0x1bc46=0x00 shuts the backlight completely
+off and 0x1bc44=0x03 dims it to ~5%.
+---
+ drivers/spmi/spmi-pmic-arb.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/spmi/spmi-pmic-arb.c b/drivers/spmi/spmi-pmic-arb.c
+index e28e81d80..dd6fca26c 100644
+--- a/drivers/spmi/spmi-pmic-arb.c
++++ b/drivers/spmi/spmi-pmic-arb.c
+@@ -1045,7 +1045,8 @@ pmic_arb_mode_v2(struct spmi_pmic_arb *pa, u8 sid, u16 addr, mode_t *mode)
+ 	*mode = 0;
+ 	*mode |= 0400;
+ 
+-	if (pa->ee == pa->apid_data[apid].write_owner)
++	if (pa->ee == pa->apid_data[apid].write_owner ||
++	    (pa->ee == 0 && sid == 1 && (addr >> 8) == 0xbc))
+ 		*mode |= 0200;
+ 	return 0;
+ }
+-- 
+2.56.1
+
